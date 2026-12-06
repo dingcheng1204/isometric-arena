@@ -47,4 +47,32 @@ export const COLORS = {
     hair: 0x5a3a22,
     outline: 0x101218,
   },
+  dummy: { post: 0x7a5232, straw: 0xd9b860, strawShade: 0xb08f3e, target: 0xc8403a, rope: 0x5c3b22 },
+  turret: { top: 0x8a8f9c, left: 0x6b707c, right: 0x4f535d, crystal: 0xb06bff, crystalLight: 0xe0c2ff },
+  hpBack: 0x1b1d24,
+  hpHigh: 0x5fd35f,
+  hpMid: 0xf0c040,
+  hpLow: 0xe5484d,
+  missile: { core: 0xe6fbff, glow: 0x52c8ff },
+  enemyMissile: { core: 0xf6e6ff, glow: 0xb06bff },
+  telegraph: 0xff6b3d,
+  slash: 0xfff1c9,
+  damageText: '#ffffff',
+  damageTextOnPlayer: '#ff6b6b',
 } as const;
+
+/** Visual timings and sizes for combat feedback (seconds / iso pixels). */
+export const COMBAT_FX = {
+  hitFlashSeconds: 0.12,
+  /** How high above the ground projectiles fly, px. */
+  projectileHeight: 18,
+  damageTextRise: 26,
+  damageTextSeconds: 0.7,
+  slashFlashSeconds: 0.16,
+  impactSeconds: 0.18,
+  hpBarWidth: 30,
+  hpBarHeight: 4,
+} as const;
+
+/** Rolling input recording kept by the client for bug reports: 2 segments of this length. */
+export const RECORDING_SEGMENT_SECONDS = 15;

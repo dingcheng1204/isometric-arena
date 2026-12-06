@@ -16,9 +16,28 @@ export interface PlayerInput extends MoveKeys {
   seq: number;
   /** Aim direction in world space, radians. Continuous — not snapped to 8 directions. */
   aimAngle: number;
+  /**
+   * Action buttons are "held" states, not presses: an action fires whenever its button is held and it is
+   * off cooldown. Held states survive a lost or duplicated network packet; presses don't.
+   */
+  attack: boolean;
+  /** Q — slash skill. */
+  skill: boolean;
+  /** Space — dash. */
+  dash: boolean;
 }
 
 export const NO_KEYS: MoveKeys = { up: false, down: false, left: false, right: false };
+
+/** Idle input: nothing held, aiming along world +x. */
+export const NO_INPUT: PlayerInput = {
+  ...NO_KEYS,
+  seq: 0,
+  aimAngle: 0,
+  attack: false,
+  skill: false,
+  dash: false,
+};
 
 /** −1 / 0 / +1 per screen axis from the held keys; opposite keys cancel. */
 export function keysToScreenAxis(keys: MoveKeys): Vec2 {

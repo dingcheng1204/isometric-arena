@@ -1,25 +1,35 @@
-// WASD → MoveKeys. Keys are released when the window loses focus, so the player doesn't keep walking.
+// WASD movement, Q (slash) and Space (dash) as held states. Keys are released when the window loses
+// focus, so the player doesn't keep walking or dashing.
 
 import Phaser from 'phaser';
-import { NO_KEYS, type MoveKeys } from '@arena/shared';
+import type { MoveKeys } from '@arena/shared';
+
+type KeyName = 'W' | 'A' | 'S' | 'D' | 'Q' | 'SPACE';
+
+export interface KeyState extends MoveKeys {
+  skill: boolean;
+  dash: boolean;
+}
 
 export class KeyboardInput {
-  private readonly keys: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
+  private readonly keys: Record<KeyName, Phaser.Input.Keyboard.Key>;
 
   constructor(scene: Phaser.Scene) {
     const kb = scene.input.keyboard;
     if (!kb) throw new Error('Keyboard input is not available');
-    this.keys = kb.addKeys('W,A,S,D') as Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>;
+    // addKeys with enableCapture (default) stops Space from scrolling the page.
+    this.keys = kb.addKeys('W,A,S,D,Q,SPACE') as Record<KeyName, Phaser.Input.Keyboard.Key>;
     scene.game.events.on(Phaser.Core.Events.BLUR, () => kb.resetKeys());
   }
 
-  read(): MoveKeys {
-    if (!this.keys) return NO_KEYS;
+  read(): KeyState {
     return {
       up: this.keys.W.isDown,
       down: this.keys.S.isDown,
       left: this.keys.A.isDown,
       right: this.keys.D.isDown,
+      skill: this.keys.Q.isDown,
+      dash: this.keys.SPACE.isDown,
     };
   }
 }
