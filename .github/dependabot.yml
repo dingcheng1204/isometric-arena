@@ -10,6 +10,10 @@ updates:
         dependency-type: development
       runtime:
         dependency-type: production
+    ignore:
+      # typescript-eslint supports TypeScript < 6.1; take TS majors/minors by hand when it catches up.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
   - package-ecosystem: github-actions
     directory: /
     schedule:

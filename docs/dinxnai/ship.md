@@ -37,9 +37,9 @@ Written by `ship-prerequisites` / `ship-setup` (dinxnai-skills). Values of secre
 
 ```
 PR opened/updated ──► CI: typecheck · lint · format · unit · build(+version.json check) ──► e2e (local build)
-        └──────────► Vercel preview deploy ──► deployment_status ──► Deployed site e2e (preview URL, bypass header)
+        └──────────► Vercel preview deploy ──► repository_dispatch vercel.deployment.success ──► Deployed site e2e (preview URL, bypass header)
 merge to main ─────► CI on main
-        └──────────► Vercel production deploy ──► deployment_status ──► Deployed site e2e (production URL)
+        └──────────► Vercel production deploy ──► repository_dispatch vercel.deployment.success ──► Deployed site e2e (production URL)
                                                     = post-deploy health check: serves the merged commit, game boots
 ```
 
@@ -50,7 +50,8 @@ Workflows: `.github/workflows/ci.yml`, `.github/workflows/deployed-e2e.yml`. Dep
 
 Static site, so no `/api/health`. Instead every build emits `/version.json` `{ sha, builtAt }`, and the
 debug panel shows the build SHA. `e2e/deploy.spec.ts` checks `version.json` equals the deployed commit and
-that the game boots without console errors. Runs automatically on every successful deployment.
+that the game boots without console errors. Runs automatically on every successful deployment (Vercel sends `repository_dispatch` type
+`vercel.deployment.success`; GitHub runs the workflow file from `main` only).
 
 ## Env vars / secrets
 
