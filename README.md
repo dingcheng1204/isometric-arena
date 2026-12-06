@@ -83,7 +83,6 @@ Key ideas (details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)):
 - The player sprite mirrors left/right only; 8-direction animation comes in Phase 6.
 - Movement is screen-relative and constant in world units, so horizontal movement looks faster on screen
   than vertical. That is how isometric projection works, and it keeps gameplay fair.
-- The browser movement test allows ~10% spread for real-time key timing; exact equality is unit-tested.
 - Single player only. No combat, networking or accounts yet.
 - Desktop keyboard + mouse only.
 

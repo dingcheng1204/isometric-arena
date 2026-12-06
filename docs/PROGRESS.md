@@ -9,7 +9,7 @@ Blueprint §7.3 checklist:
 - [x] Isometric forward / inverse transforms pass tests (known points + 1000-point round trip, < 1e-9)
 - [x] world → screen → world and screen → world → screen round trips within float tolerance
 - [x] WASD moves in 8 directions at the same speed; diagonals aren't faster (unit test: equal to 1e-9;
-      browser: within timing noise)
+      browser: steady-state speed equals max speed in all 8 directions, direction checked)
 - [x] Mouse aim correct while the camera moves (browser test compares with Phaser's `getWorldPoint`: 0 error)
 - [x] Mouse aim correct after zoom and after resizing the window (browser test)
 - [x] Player depth sorts correctly in front of / behind obstacles (unit test + manual)
