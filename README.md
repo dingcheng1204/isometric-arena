@@ -3,7 +3,9 @@
 Real-time 8-player Free-for-All PvP in the browser, with isometric pixel art. Move with WASD, aim with the
 mouse, and outplay everyone in a 5-minute match.
 
-**Status: Phase 1 (game foundation) done.** Phase 1 is a single-player sandbox: an isometric arena,
+**Play it: https://isometric-arena.vercel.app** (deployed from `main`)
+
+**Status: Phase 1 (game foundation) and 1.5 (deploy pipeline) done.** Phase 1 is a single-player sandbox: an isometric arena,
 movement, camera, mouse aim and depth sorting. Combat, multiplayer and accounts come in later phases
 ([roadmap](docs/ROADMAP.md)).
 
