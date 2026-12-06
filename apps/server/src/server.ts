@@ -11,6 +11,7 @@ import {
   NET,
   parseClientMessage,
   PROTOCOL_VERSION,
+  SERVER_FEATURES,
   type ServerMessage,
 } from '@arena/shared';
 import { RoomManager, RoomFullError } from './roomManager';
@@ -77,6 +78,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         JSON.stringify({
           ok: true,
           protocol: PROTOCOL_VERSION,
+          features: SERVER_FEATURES,
           version: opts.version ?? 'dev',
           rooms: manager.rooms.size,
           players: manager.playerCount,

@@ -9,6 +9,13 @@ import type { CombatEvent, CombatWorld, Fighter, Projectile } from './world';
 /** Bump when a change makes old clients and servers misunderstand each other. */
 export const PROTOCOL_VERSION = 1;
 
+/**
+ * Server behaviours added after protocol v1 shipped, listed on /healthz. Deployed-site tests use it to tell
+ * whether the live server already runs the code they test (it deploys after merge; web previews don't wait).
+ */
+export const SERVER_FEATURES = ['private-rooms', 'away-players', 'fair-respawn', 'resume-fresh-seq'] as const;
+export type ServerFeature = (typeof SERVER_FEATURES)[number];
+
 export const NET = {
   /** The server simulates at the client's rate, so predicted and authoritative steps match exactly. */
   simHz: SIM_HZ,

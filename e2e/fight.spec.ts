@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { freshRoom, joinAs, onlineSpec, snap, walkTo, type OnlineSnap } from './online';
+import {
+  freshRoom,
+  joinAs,
+  onlineSpec,
+  requireServerFeatures,
+  snap,
+  walkTo,
+  type OnlineSnap,
+} from './online';
 
 // Phase 4: two players fight on the game server. The clients only send inputs; HP, the kill and the respawn
 // point all come from the server and both browsers agree on them.
@@ -44,6 +52,7 @@ test.describe('Phase 4 authoritative combat', () => {
   test('Alice shoots Bob dead: the server decides the hits, both browsers see the kill, Bob respawns far away', async ({
     browser,
   }) => {
+    await requireServerFeatures('private-rooms', 'fair-respawn');
     const room = freshRoom('fight');
     const alice = await joinAs(browser, 'Alice', room);
     const bob = await joinAs(browser, 'Bob', room);
@@ -85,6 +94,7 @@ test.describe('Phase 4 authoritative combat', () => {
   });
 
   test('a player who closes the page is shown away and can not be targeted', async ({ browser }) => {
+    await requireServerFeatures('private-rooms', 'away-players');
     const room = freshRoom('away');
     const alice = await joinAs(browser, 'Alice', room);
     const bob = await joinAs(browser, 'Bob', room);

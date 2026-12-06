@@ -4,6 +4,7 @@
 // on the deployed server, never share its room and spawns are predictable.
 
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import type { ServerFeature } from '@arena/shared';
 import { LOCAL_GAME_SERVER_PORT } from '../playwright.config';
 
 export interface OnlineSnap {
@@ -39,6 +40,35 @@ export const joinTimeout = remote ? 90_000 : 20_000;
 export function onlineSpec(): void {
   test.skip(!serverUrl, 'no game server for this run (set E2E_GAME_SERVER_URL)');
   test.setTimeout(remote ? 180_000 : 60_000);
+}
+
+/** The game server's /healthz URL for a ws(s)://host/play URL. */
+export function healthUrl(wsUrl: string): string {
+  const u = new URL(wsUrl);
+  u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
+  u.pathname = '/healthz';
+  return u.toString();
+}
+
+let features: Promise<string[]> | null = null;
+
+/**
+ * Skips the current test when the live game server doesn't have these features yet. That happens on a web
+ * preview of a PR that changes the server: the server deploys only after merge (production runs wait for it
+ * first, see .github/workflows/deployed-e2e.yml). Locally the server is built from this checkout, so a
+ * missing feature fails instead.
+ */
+export async function requireServerFeatures(...needed: ServerFeature[]): Promise<void> {
+  features ??= fetch(healthUrl(serverUrl))
+    .then((r) => r.json() as Promise<{ features?: string[] }>)
+    .then((h) => h.features ?? []);
+  const have = await features;
+  const missing = needed.filter((f) => !have.includes(f));
+  if (!remote) expect(missing, 'local game server is missing features').toEqual([]);
+  test.skip(
+    missing.length > 0,
+    `the deployed game server is older than this build (missing: ${missing.join(', ')})`,
+  );
 }
 
 /** A private room name nobody else will use. */

@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { freshRoom, joinAs, joinTimeout, onlineSpec, otherPlayers, serverUrl, snap } from './online';
+import {
+  freshRoom,
+  joinAs,
+  joinTimeout,
+  onlineSpec,
+  otherPlayers,
+  requireServerFeatures,
+  serverUrl,
+  snap,
+} from './online';
 
 // Phase 3: two browsers on the same game server see each other (helpers and server setup: online.ts).
 
@@ -59,6 +68,7 @@ test.describe('Phase 3 multiplayer', () => {
   });
 
   test('a page reload resumes the same player, who can still move', async ({ browser }) => {
+    await requireServerFeatures('resume-fresh-seq');
     const a = await joinAs(browser, 'Carol', freshRoom('reload'));
     const id = (await snap(a)).playerId;
     await a.keyboard.down('d');

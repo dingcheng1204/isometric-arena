@@ -6,6 +6,7 @@ import {
   NO_INPUT,
   parseServerMessage,
   PROTOCOL_VERSION,
+  SERVER_FEATURES,
   type ServerMessage,
   type SnapshotMessage,
 } from '@arena/shared';
@@ -63,7 +64,12 @@ describe('game server over WebSocket', () => {
   it('serves /healthz', async () => {
     const res = await fetch(`http://127.0.0.1:${server.port}/healthz`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, protocol: PROTOCOL_VERSION, version: 'test' });
+    expect(await res.json()).toMatchObject({
+      ok: true,
+      protocol: PROTOCOL_VERSION,
+      features: [...SERVER_FEATURES],
+      version: 'test',
+    });
   });
 
   it('two players join the same room and each sees the other move', async () => {

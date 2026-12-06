@@ -108,6 +108,11 @@ hostile client and makes player-vs-player fair.
 - [x] e2e: Alice shoots Bob dead — HP, kill, death, kill feed agree in both browsers; Bob respawns at the
       far spawn; a closed page shows the player away and untargetable
 
+- [x] `/healthz` lists the server's features; online e2e tests skip on a web preview whose live server is
+      older than the PR (the server deploys after merge), and production runs first wait for Render to deploy
+      the merged server (`e2e/waitForGameServer.ts`), so new server behaviour is tested on the real host
+- [x] `npm run typecheck` now also covers `e2e/` and `playwright.config.ts`
+
 Tests: 139 unit tests, 13 browser tests.
 
 Known limitations: no lag compensation (you aim at where remote players are drawn, ~100 ms + half the round
