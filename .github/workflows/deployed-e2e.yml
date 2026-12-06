@@ -1,29 +1,47 @@
-# Runs the browser tests against a deployed site after the host reports a successful deployment.
-# Vercel's GitHub integration creates GitHub Deployments for previews and production, which fire
-# `deployment_status`. Preview: proves the PR build works on the real host. Production: the post-deploy
-# health check (fails if production isn't serving the merged commit).
+# Runs the browser tests against a deployed site after Vercel reports a successful deployment.
+# Vercel for GitHub sends a `repository_dispatch` event of type `vercel.deployment.success` with the
+# deployment URL (client_payload.url) and commit (client_payload.git.sha). GitHub only runs this for the
+# workflow file on the default branch.
+# Preview: proves the PR build works on the real host (protected → bypass header).
+# Production: the post-deploy health check (fails if production isn't serving the deployed commit).
 name: Deployed site e2e
 
 on:
-  deployment_status:
+  repository_dispatch:
+    types:
+      - 'vercel.deployment.success'
 
 permissions:
   contents: read
 
 concurrency:
-  group: deployed-e2e-${{ github.event.deployment.environment }}-${{ github.event.deployment.sha }}
+  group: deployed-e2e-${{ github.event.client_payload.url }}
   cancel-in-progress: true
 
 jobs:
   e2e:
-    name: browser tests on ${{ github.event.deployment.environment }}
-    if: github.event.deployment_status.state == 'success'
+    name: browser tests on the deployed site
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Deployment details
+        env:
+          PAYLOAD_URL: ${{ github.event.client_payload.url }}
+          PAYLOAD_SHA: ${{ github.event.client_payload.git.sha }}
+          PAYLOAD_ENV: ${{ github.event.client_payload.environment }}
+          PAYLOAD_PROJECT: ${{ github.event.client_payload.project.name }}
+        run: |
+          echo "url=$PAYLOAD_URL sha=$PAYLOAD_SHA environment=$PAYLOAD_ENV project=$PAYLOAD_PROJECT"
+          url="$PAYLOAD_URL"
+          case "$url" in http://*|https://*) ;; *) url="https://$url" ;; esac
+          if [ -z "$PAYLOAD_URL" ] || [ -z "$PAYLOAD_SHA" ]; then
+            echo "::error::payload is missing url or git.sha"; exit 1
+          fi
+          echo "E2E_BASE_URL=$url" >> "$GITHUB_ENV"
+          echo "EXPECTED_SHA=$PAYLOAD_SHA" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.deployment.sha }}
+          ref: ${{ github.event.client_payload.git.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -32,8 +50,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:
-          E2E_BASE_URL: ${{ github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
-          EXPECTED_SHA: ${{ github.event.deployment.sha }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       - uses: actions/upload-artifact@v4
         if: failure()
