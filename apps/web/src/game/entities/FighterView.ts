@@ -19,6 +19,7 @@ export class FighterView {
   private readonly hpBar: Phaser.GameObjects.Graphics;
   private readonly collisionOutline: Phaser.GameObjects.Ellipse;
   private readonly respawnText: Phaser.GameObjects.Text;
+  private readonly nameText: Phaser.GameObjects.Text;
   private facingLeft = false;
   private lastHp = -1;
 
@@ -49,19 +50,33 @@ export class FighterView {
       .text(0, HP_BAR_Y[kind] - 6, '', { fontFamily: 'monospace', fontSize: '11px', color: '#ffffff' })
       .setOrigin(0.5, 1)
       .setVisible(false);
+    this.nameText = scene.add
+      .text(0, HP_BAR_Y[kind] - 3, '', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1)
+      .setVisible(false);
     this.container = scene.add.container(0, 0, [
       shadow,
       this.collisionOutline,
       this.body,
       this.hpBar,
       this.respawnText,
+      this.nameText,
     ]);
   }
 
-  /** Places the view between the last two simulation steps and refreshes HP, flashes and death state. */
-  sync(f: Fighter, alpha: number, worldTime: number): void {
-    this.renderPos.x = f.prevX + (f.x - f.prevX) * alpha;
-    this.renderPos.y = f.prevY + (f.y - f.prevY) * alpha;
+  /**
+   * Places the view at a render position (interpolated / predicted by the session) and refreshes HP,
+   * flashes and death state.
+   */
+  sync(f: Fighter, renderX: number, renderY: number, worldTime: number): void {
+    this.renderPos.x = renderX;
+    this.renderPos.y = renderY;
     const p = worldToScreen(this.renderPos.x, this.renderPos.y);
     this.container.setPosition(p.x, p.y);
     applyDepth(this.container, this.renderPos.x, this.renderPos.y);
@@ -95,6 +110,16 @@ export class FighterView {
       this.facingLeft = left;
       this.body.setScale(left ? -1 : 1, 1);
     }
+  }
+
+  /** Name shown above the HP bar (online players); empty hides it. */
+  setName(name: string): void {
+    if (this.nameText.text === name) return;
+    this.nameText.setText(name).setVisible(name.length > 0);
+  }
+
+  destroy(): void {
+    this.container.destroy();
   }
 
   setCollisionVisible(visible: boolean): void {

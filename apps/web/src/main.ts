@@ -11,7 +11,7 @@ declare global {
       snapshot(): ArenaSnapshot | null;
       /** Client (CSS) position of a world point, for aiming in tests. */
       worldToClient(x: number, y: number): { x: number; y: number } | null;
-      /** Last 15–30 s of input + start world (JSON-safe); replay with replayRecording in @arena/shared. */
+      /** Offline: last 15–30 s of input + start world (replay with replayRecording). Online: null. */
       recording(note?: string): Recording | null;
       game: Phaser.Game;
     };

@@ -10,6 +10,8 @@ import { defineConfig, devices } from '@playwright/test';
 const executablePath = process.env.PW_CHROMIUM_PATH || undefined;
 const remoteBaseURL = process.env.E2E_BASE_URL?.trim() || undefined;
 const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
+// Local runs also start a game server for e2e/multiplayer.spec.ts (its port is fixed so the spec knows it).
+export const LOCAL_GAME_SERVER_PORT = 8788;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -42,10 +44,19 @@ export default defineConfig({
   ],
   webServer: remoteBaseURL
     ? undefined
-    : {
-        command: 'npm run build && npm run preview -w @arena/web -- --port 4173 --strictPort',
-        url: 'http://localhost:4173',
-        reuseExistingServer: !process.env.CI,
-        timeout: 120_000,
-      },
+    : [
+        {
+          command: 'npm run build && npm run preview -w @arena/web -- --port 4173 --strictPort',
+          url: 'http://localhost:4173',
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+        },
+        {
+          command: 'npm run start:ts -w @arena/server',
+          url: `http://localhost:${LOCAL_GAME_SERVER_PORT}/healthz`,
+          env: { PORT: String(LOCAL_GAME_SERVER_PORT), ALLOWED_ORIGINS: 'http://localhost:4173' },
+          reuseExistingServer: !process.env.CI,
+          timeout: 60_000,
+        },
+      ],
 });

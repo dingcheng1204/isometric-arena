@@ -1,49 +1,46 @@
-// The arena scene: runs the shared combat world at a fixed rate and draws it. Phase 2: one player on the
-// training ground (dummies + turret). The scene only wires things together; game rules live in
-// @arena/shared (stepWorld), drawing in the small modules imported here.
+// The arena scene: draws a game session and feeds it input. The session is either offline training (the
+// simulation runs here) or online play (the game server runs it; we predict the local player and
+// interpolate the rest). Game rules live in @arena/shared; this scene only wires things together.
 
 import Phaser from 'phaser';
 import {
   angleOf,
   createArenaMap,
   createFixedStepper,
-  createInputRecorder,
-  createTrainingWorld,
   DEPTH_GROUND_OVERLAY,
   DEPTH_OVERLAY,
-  findFighter,
   keysToLabel,
   SIM_DT,
-  SIM_HZ,
-  stepWorld,
   worldToScreen,
   type ArenaMap,
   type CombatEvent,
-  type CombatWorld,
-  type Fighter,
   type FixedStepper,
-  type InputRecorder,
   type PlayerInput,
   type Recording,
 } from '@arena/shared';
 import { CameraController } from '../camera/CameraController';
 import { clientToGame, isoToGame } from '../camera/viewport';
-import { COLORS, DEBUG, RECORDING_SEGMENT_SECONDS } from '../config/gameConfig';
+import { COLORS, DEBUG } from '../config/gameConfig';
 import { FighterView } from '../entities/FighterView';
-import { KeyboardInput, type KeyState } from '../input/KeyboardInput';
 import { pickHoverTarget, SPRITE_BOXES, type HoverCandidate } from '../input/hoverTarget';
+import { KeyboardInput, type KeyState } from '../input/KeyboardInput';
 import { PointerTracker } from '../input/PointerTracker';
 import { diamond, strokePolygon } from '../isometric/isoShapes';
+import { chooseSession } from '../session/chooseSession';
+import type { NetSession } from '../session/NetSession';
+import type { Frame, GameSession } from '../session/types';
 import { CombatEffects, ProjectileLayer } from '../systems/combatRenderer';
 import { createGround, type GroundLayers } from '../systems/groundRenderer';
 import { createObstacles } from '../systems/obstacleRenderer';
 import { DebugOverlay } from '../../ui/debugOverlay';
 import { Hud } from '../../ui/hud';
 
-export const PLAYER_ID = 'p1';
-
 /** Read-only snapshot for tests and tooling (exposed on window.__arena in main.ts). */
 export interface ArenaSnapshot {
+  mode: 'offline' | 'online';
+  status: string;
+  statusText: string;
+  playerId: string;
   player: {
     x: number;
     y: number;
@@ -56,8 +53,9 @@ export interface ArenaSnapshot {
     attackReadyAt: number;
     skillReadyAt: number;
     dashReadyAt: number;
-  };
+  } | null;
   fighters: Array<{ id: string; kind: string; x: number; y: number; hp: number; alive: boolean }>;
+  names: Record<string, string>;
   projectiles: number;
   time: number;
   mouseWorld: { x: number; y: number } | null;
@@ -68,17 +66,13 @@ export interface ArenaSnapshot {
   playerDepth: number;
   /** Totals since the page loaded, from simulation events. */
   totals: { hits: number; deaths: number; attacks: number; slashes: number; dashes: number };
+  /** Online only: last reconciliation correction (tiles), inputs in flight, last ack, round trip. */
+  net: { correction: number; pending: number; ackSeq: number; rttMs: number | null } | null;
 }
-
-const NAMES: Record<string, string> = {
-  turret: 'the turret',
-  'dummy-still': 'a dummy',
-  'dummy-patrol': 'a dummy',
-};
 
 export class ArenaScene extends Phaser.Scene {
   private map!: ArenaMap;
-  private world!: CombatWorld;
+  private session!: GameSession;
   private views = new Map<string, FighterView>();
   private projectiles!: ProjectileLayer;
   private effects!: CombatEffects;
@@ -86,13 +80,14 @@ export class ArenaScene extends Phaser.Scene {
   private pointer!: PointerTracker;
   private camera!: CameraController;
   private stepper!: FixedStepper;
-  private recorder!: InputRecorder;
   private ground!: GroundLayers;
   private overlay!: Phaser.GameObjects.Graphics;
   private airOverlay!: Phaser.GameObjects.Graphics;
   private debug!: DebugOverlay;
   private hud!: Hud;
+  private frame: Frame = { time: 0, fighters: [], projectiles: [], events: [] };
   private debugGeometry = false;
+  private cameraPlaced = false;
   private lastDebugAt = 0;
   private seq = 0;
   private lastKillerId: string | null = null;
@@ -110,118 +105,137 @@ export class ArenaScene extends Phaser.Scene {
     this.ground = createGround(this, this.map);
     createObstacles(this, this.map);
 
-    this.world = createTrainingWorld(this.map, PLAYER_ID);
-    for (const f of this.world.fighters) this.views.set(f.id, new FighterView(this, f.id, f.kind));
+    this.session = chooseSession(this.map);
     this.projectiles = new ProjectileLayer(this);
-
     this.overlay = this.add.graphics().setDepth(DEPTH_GROUND_OVERLAY + 2);
     this.airOverlay = this.add.graphics().setDepth(DEPTH_OVERLAY - 1);
     this.effects = new CombatEffects(this, this.overlay, this.airOverlay);
     this.keyboard = new KeyboardInput(this);
     this.pointer = new PointerTracker(window);
     this.camera = new CameraController(this, this.map);
-    const me = this.me();
-    const spawnIso = worldToScreen(me.x, me.y);
+    const spawn = this.map.spawns[0]!;
+    const spawnIso = worldToScreen(spawn.x, spawn.y);
     this.camera.snapTo(spawnIso.x, spawnIso.y);
     this.stepper = createFixedStepper(SIM_DT);
-    this.recorder = createInputRecorder(SIM_DT, RECORDING_SEGMENT_SECONDS * SIM_HZ);
     this.debug = new DebugOverlay();
     this.hud = new Hud();
 
     this.setDebugGeometry(false);
     this.input.keyboard?.on('keydown-G', () => this.setDebugGeometry(!this.debugGeometry));
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.pointer.destroy());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.pointer.destroy();
+      this.session.destroy();
+    });
   }
 
   override update(_time: number, deltaMs: number): void {
     const keys = this.keyboard.read();
-    const me = this.me();
+    const me = this.session.me();
+    const playerId = this.session.playerId();
 
     // Aim used by the simulation: the fighter under the cursor (its feet) or else the ground point under the
     // mouse, with the camera as it is now, measured from the player's simulated position.
-    const aimTarget = this.aimPoint();
+    const aimTarget = this.aimPoint(playerId);
     let simAim = this.aimAngle ?? 0;
-    if (aimTarget) {
+    if (aimTarget && me) {
       const dx = aimTarget.x - me.x;
       const dy = aimTarget.y - me.y;
       if (Math.hypot(dx, dy) > 1e-6) simAim = angleOf(dx, dy);
     }
 
-    const stepEvents: CombatEvent[] = [];
     const alpha = this.stepper.advance(deltaMs / 1000, (dt) => {
-      const input = this.buildInput(keys, simAim, aimTarget !== null);
-      const inputs = { [PLAYER_ID]: input };
-      this.recorder.record(this.world, inputs);
-      stepWorld(this.world, inputs, dt, this.map);
-      stepEvents.push(...this.world.events);
+      this.session.step(this.buildInput(keys, simAim, aimTarget !== null), dt);
     });
 
-    for (const f of this.world.fighters) this.views.get(f.id)?.sync(f, alpha, this.world.time);
-    this.projectiles.sync(this.world.projectiles, alpha, PLAYER_ID);
+    this.frame = this.session.frame(performance.now() / 1000, alpha, deltaMs / 1000);
+    const names = this.session.names();
+    this.syncViews(playerId, names);
+    this.projectiles.sync(this.frame.projectiles, playerId);
 
-    const view = this.views.get(PLAYER_ID)!;
-    const p = view.renderPos;
-    const playerIso = worldToScreen(p.x, p.y);
-    this.camera.update(playerIso.x, playerIso.y, deltaMs / 1000);
+    const myView = this.views.get(playerId);
+    if (myView) {
+      const p = myView.renderPos;
+      const iso = worldToScreen(p.x, p.y);
+      if (!this.cameraPlaced) {
+        this.camera.snapTo(iso.x, iso.y);
+        this.cameraPlaced = true;
+      } else {
+        this.camera.update(iso.x, iso.y, deltaMs / 1000);
+      }
+    }
 
     // Displayed aim is recomputed after this frame's camera move, so the aim line and hovered tile stay
     // exactly under the cursor while the camera scrolls (see docs/ARCHITECTURE.md).
     this.mouseWorld = this.camera.pointerWorld(this.pointer);
-    const shownAim = this.aimPoint();
-    if (shownAim) {
-      const dx = shownAim.x - p.x;
-      const dy = shownAim.y - p.y;
+    const shownAim = this.aimPoint(playerId);
+    if (shownAim && myView) {
+      const dx = shownAim.x - myView.renderPos.x;
+      const dy = shownAim.y - myView.renderPos.y;
       this.aimAngle = Math.hypot(dx, dy) > 1e-6 ? angleOf(dx, dy) : this.aimAngle;
     }
-    if (this.aimAngle !== null) {
+    if (this.aimAngle !== null && myView) {
       // Screen-x component of the world aim direction decides which way the placeholder faces.
-      view.setAimScreenDx(Math.cos(this.aimAngle) - Math.sin(this.aimAngle));
+      myView.setAimScreenDx(Math.cos(this.aimAngle) - Math.sin(this.aimAngle));
     }
 
-    this.countEvents(stepEvents);
+    this.countEvents(this.frame.events, playerId);
     this.overlay.clear();
     this.airOverlay.clear();
-    this.effects.handle(stepEvents, this.world, PLAYER_ID);
-    this.effects.draw(this.world.time, (id) => this.views.get(id)?.renderPos);
-    this.drawAimOverlay(me.alive);
+    this.effects.handle(
+      this.frame.events,
+      this.frame.fighters.map((ff) => ff.f),
+      this.frame.time,
+      playerId,
+    );
+    this.effects.draw(this.frame.time, (id) => this.views.get(id)?.renderPos);
+    this.drawAimOverlay(playerId, me?.alive ?? false);
 
-    this.hud.update(me, this.world.time, me.alive ? null : this.killerName());
-    this.updateDebug(keys);
+    this.hud.update(me, this.frame.time, this.killerName(names), this.session.statusText());
+    this.updateDebug(keys, playerId);
   }
 
   /** For tests and tooling; values only, never live references. */
   snapshot(): ArenaSnapshot {
-    const s = this.me();
+    const s = this.session.me();
+    const playerId = this.session.playerId();
     return {
-      player: {
-        x: s.x,
-        y: s.y,
-        vx: s.vx,
-        vy: s.vy,
-        hp: s.hp,
-        alive: s.alive,
-        kills: s.kills,
-        deaths: s.deaths,
-        attackReadyAt: s.attackReadyAt,
-        skillReadyAt: s.skillReadyAt,
-        dashReadyAt: s.dashReadyAt,
-      },
-      fighters: this.world.fighters.map((f) => ({
+      mode: this.session.mode,
+      status: this.session.status(),
+      statusText: this.session.statusText(),
+      playerId,
+      player: s
+        ? {
+            x: s.x,
+            y: s.y,
+            vx: s.vx,
+            vy: s.vy,
+            hp: s.hp,
+            alive: s.alive,
+            kills: s.kills,
+            deaths: s.deaths,
+            attackReadyAt: s.attackReadyAt,
+            skillReadyAt: s.skillReadyAt,
+            dashReadyAt: s.dashReadyAt,
+          }
+        : null,
+      fighters: this.frame.fighters.map(({ f, x, y }) => ({
         id: f.id,
         kind: f.kind,
-        x: f.x,
-        y: f.y,
+        x,
+        y,
         hp: f.hp,
         alive: f.alive,
       })),
-      projectiles: this.world.projectiles.length,
-      time: this.world.time,
+      names: { ...this.session.names() },
+      projectiles: this.frame.projectiles.length,
+      time: this.frame.time,
       mouseWorld: this.mouseWorld ? { ...this.mouseWorld } : null,
       hoverTargetId: this.hoverTargetId,
       aimAngle: this.aimAngle,
       zoom: this.camera.cam.zoom,
-      playerDepth: this.views.get(PLAYER_ID)!.container.depth,
+      playerDepth: this.views.get(playerId)?.container.depth ?? 0,
       totals: { ...this.totals },
+      net: this.session.mode === 'online' ? (this.session as NetSession).netStats() : null,
     };
   }
 
@@ -234,9 +248,32 @@ export class ArenaScene extends Phaser.Scene {
     return { x: rect.left + (g.x * rect.width) / width, y: rect.top + (g.y * rect.height) / height };
   }
 
-  /** The last 15–30 s of input plus the world it started from: replays exactly with replayRecording. */
+  /** Offline: the last 15–30 s of input plus the world it started from (replays exactly). Online: null. */
   recording(note?: string): Recording | null {
-    return this.recorder.export(note);
+    return this.session.recording(note);
+  }
+
+  /** Creates views for new fighters, removes views of fighters that left, and places every view. */
+  private syncViews(playerId: string, names: Record<string, string>): void {
+    const seen = new Set<string>();
+    for (const { f, x, y } of this.frame.fighters) {
+      seen.add(f.id);
+      let v = this.views.get(f.id);
+      if (!v) {
+        v = new FighterView(this, f.id, f.kind);
+        v.setCollisionVisible(this.debugGeometry);
+        this.views.set(f.id, v);
+      }
+      v.sync(f, x, y, this.frame.time);
+      v.setName(this.session.mode === 'online' && f.kind === 'player' ? (names[f.id] ?? '') : '');
+    }
+    for (const [id, v] of this.views) {
+      if (!seen.has(id)) {
+        v.destroy();
+        this.views.delete(id);
+      }
+    }
+    if (playerId && !this.views.has(playerId)) this.cameraPlaced = false;
   }
 
   /**
@@ -244,7 +281,7 @@ export class ArenaScene extends Phaser.Scene {
    * cursor, else the ground point under the cursor. Null before the mouse has moved. Also updates
    * hoverTargetId. See input/hoverTarget.ts for why.
    */
-  private aimPoint(): { x: number; y: number } | null {
+  private aimPoint(playerId: string): { x: number; y: number } | null {
     if (!this.pointer.hasPosition) {
       this.hoverTargetId = null;
       return null;
@@ -254,8 +291,8 @@ export class ArenaScene extends Phaser.Scene {
     const { width, height } = this.scale.gameSize;
     const cursor = clientToGame(this.pointer.clientX, this.pointer.clientY, rect, width, height);
     const candidates: HoverCandidate[] = [];
-    for (const f of this.world.fighters) {
-      if (f.id === PLAYER_ID || !f.alive) continue;
+    for (const { f } of this.frame.fighters) {
+      if (f.id === playerId || !f.alive) continue;
       const v = this.views.get(f.id);
       if (!v) continue;
       const iso = worldToScreen(v.renderPos.x, v.renderPos.y);
@@ -271,16 +308,11 @@ export class ArenaScene extends Phaser.Scene {
     const hit = pickHoverTarget(cursor.x, cursor.y, candidates, cam.zoom);
     this.hoverTargetId = hit?.id ?? null;
     if (hit) {
-      const f = findFighter(this.world, hit.id)!;
-      return { x: f.x, y: f.y };
+      // Aim at the target's drawn position: online, remote players are drawn where the server last saw them.
+      const v = this.views.get(hit.id)!;
+      return { x: v.renderPos.x, y: v.renderPos.y };
     }
     return this.camera.pointerWorld(this.pointer);
-  }
-
-  private me(): Fighter {
-    const f = findFighter(this.world, PLAYER_ID);
-    if (!f) throw new Error('player missing from world');
-    return f;
   }
 
   private buildInput(keys: KeyState, aimAngle: number, hasAim: boolean): PlayerInput {
@@ -298,21 +330,21 @@ export class ArenaScene extends Phaser.Scene {
     };
   }
 
-  private countEvents(events: CombatEvent[]): void {
+  private countEvents(events: CombatEvent[], playerId: string): void {
     for (const e of events) {
       if (e.type === 'hit') this.totals.hits += 1;
       else if (e.type === 'death') {
         this.totals.deaths += 1;
-        if (e.targetId === PLAYER_ID) this.lastKillerId = e.killerId;
+        if (e.targetId === playerId) this.lastKillerId = e.killerId;
       } else if (e.type === 'attack') this.totals.attacks += 1;
       else if (e.type === 'slash') this.totals.slashes += 1;
       else if (e.type === 'dash') this.totals.dashes += 1;
     }
   }
 
-  private killerName(): string | null {
+  private killerName(names: Record<string, string>): string | null {
     if (!this.lastKillerId) return null;
-    return NAMES[this.lastKillerId] ?? this.lastKillerId;
+    return names[this.lastKillerId] ?? this.lastKillerId;
   }
 
   private setDebugGeometry(on: boolean): void {
@@ -321,8 +353,8 @@ export class ArenaScene extends Phaser.Scene {
     for (const v of this.views.values()) v.setCollisionVisible(on);
   }
 
-  /** Ground-level overlays: hovered tile and the aim line. Drawn under all sorted objects. */
-  private drawAimOverlay(alive: boolean): void {
+  /** Ground-level overlays: hover ring, hovered tile and the aim line. Drawn under all sorted objects. */
+  private drawAimOverlay(playerId: string, alive: boolean): void {
     const g = this.overlay;
     if (this.hoverTargetId) {
       const v = this.views.get(this.hoverTargetId);
@@ -340,8 +372,9 @@ export class ArenaScene extends Phaser.Scene {
         strokePolygon(g, diamond(c.x, c.y), COLORS.hoverTile, 2, 0.8);
       }
     }
-    if (this.aimAngle !== null && alive) {
-      const p = this.views.get(PLAYER_ID)!.renderPos;
+    const view = this.views.get(playerId);
+    if (this.aimAngle !== null && alive && view) {
+      const p = view.renderPos;
       const from = worldToScreen(p.x, p.y);
       const len = DEBUG.aimLineLength;
       const tip = worldToScreen(p.x + Math.cos(this.aimAngle) * len, p.y + Math.sin(this.aimAngle) * len);
@@ -352,32 +385,39 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
-  private updateDebug(keys: KeyState): void {
+  private updateDebug(keys: KeyState, playerId: string): void {
     const now = performance.now();
     if (now - this.lastDebugAt < DEBUG.refreshMs) return;
     this.lastDebugAt = now;
-    const p = this.views.get(PLAYER_ID)!.renderPos;
+    const view = this.views.get(playerId);
+    const p = view?.renderPos ?? { x: 0, y: 0 };
     const iso = worldToScreen(p.x, p.y);
-    const view = this.camera.view();
-    const s = this.me();
-    const t = this.world.time;
+    const cam = this.camera.view();
+    const s = this.session.me();
+    const t = this.frame.time;
     const cd = (readyAt: number) => Math.max(0, readyAt - t).toFixed(1);
+    const net = this.session.mode === 'online' ? (this.session as NetSession).netStats() : null;
     this.debug.update({
       fps: this.game.loop.actualFps,
       playerWorld: { x: p.x, y: p.y },
       playerIso: iso,
-      playerCanvas: isoToGame(iso.x, iso.y, view),
+      playerCanvas: isoToGame(iso.x, iso.y, cam),
       mouseWorld: this.mouseWorld,
       aimAngleDeg: this.aimAngle === null ? null : (this.aimAngle * 180) / Math.PI,
       moveDir: keysToLabel(keys),
-      speed: Math.hypot(s.vx, s.vy),
-      zoom: view.zoom,
-      cameraCheckPx: this.camera.crossCheck(view.width * 0.25, view.height * 0.75),
-      viewport: { width: Math.round(view.width), height: Math.round(view.height) },
-      combat:
-        `hp ${s.hp}  ${s.cast ? 'casting ' : ''}${s.dash ? 'dashing ' : ''}` +
-        `cd atk ${cd(s.attackReadyAt)} Q ${cd(s.skillReadyAt)} dash ${cd(s.dashReadyAt)}  ` +
-        `proj ${this.world.projectiles.length}  rec ${(this.recorder.frameCount / SIM_HZ).toFixed(0)}s`,
+      speed: s ? Math.hypot(s.vx, s.vy) : 0,
+      zoom: cam.zoom,
+      cameraCheckPx: this.camera.crossCheck(cam.width * 0.25, cam.height * 0.75),
+      viewport: { width: Math.round(cam.width), height: Math.round(cam.height) },
+      combat: s
+        ? `hp ${s.hp}  ${s.cast ? 'casting ' : ''}${s.dash ? 'dashing ' : ''}` +
+          `cd atk ${cd(s.attackReadyAt)} Q ${cd(s.skillReadyAt)} dash ${cd(s.dashReadyAt)}  ` +
+          `proj ${this.frame.projectiles.length}`
+        : '—',
+      net: net
+        ? `ack ${net.ackSeq}  in flight ${net.pending}  correction ${net.correction.toFixed(3)}  ` +
+          `rtt ${net.rttMs === null ? '—' : Math.round(net.rttMs)} ms`
+        : this.session.statusText(),
     });
   }
 }

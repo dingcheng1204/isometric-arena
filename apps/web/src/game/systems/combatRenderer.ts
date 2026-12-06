@@ -2,14 +2,7 @@
 // slash wind-up telegraphs, slash flashes, projectile impacts and floating damage numbers.
 
 import Phaser from 'phaser';
-import {
-  DEPTH_OVERLAY,
-  SLASH_SKILL,
-  worldToScreen,
-  type CombatEvent,
-  type CombatWorld,
-  type Projectile,
-} from '@arena/shared';
+import { DEPTH_OVERLAY, SLASH_SKILL, worldToScreen, type CombatEvent, type Fighter } from '@arena/shared';
 import { COLORS, COMBAT_FX } from '../config/gameConfig';
 import { fillPolygon, strokePolygon, type Pt } from '../isometric/isoShapes';
 import { applyDepth } from './depthSort';
@@ -31,6 +24,14 @@ export function sectorPoints(
   return pts;
 }
 
+export interface ProjectileRender {
+  id: string;
+  ownerId: string;
+  x: number;
+  y: number;
+  radius: number;
+}
+
 interface ProjectileView {
   container: Phaser.GameObjects.Container;
 }
@@ -40,7 +41,8 @@ export class ProjectileLayer {
 
   constructor(private readonly scene: Phaser.Scene) {}
 
-  sync(projectiles: Projectile[], alpha: number, playerId: string): void {
+  /** Projectiles at their render positions (already interpolated / extrapolated by the session). */
+  sync(projectiles: ProjectileRender[], playerId: string): void {
     const seen = new Set<string>();
     for (const pr of projectiles) {
       seen.add(pr.id);
@@ -49,8 +51,7 @@ export class ProjectileLayer {
         v = this.create(pr, pr.ownerId === playerId);
         this.views.set(pr.id, v);
       }
-      const x = pr.prevX + (pr.x - pr.prevX) * alpha;
-      const y = pr.prevY + (pr.y - pr.prevY) * alpha;
+      const { x, y } = pr;
       const p = worldToScreen(x, y);
       v.container.setPosition(p.x, p.y);
       applyDepth(v.container, x, y);
@@ -67,7 +68,7 @@ export class ProjectileLayer {
     return this.views.size;
   }
 
-  private create(pr: Projectile, mine: boolean): ProjectileView {
+  private create(pr: ProjectileRender, mine: boolean): ProjectileView {
     const colors = mine ? COLORS.missile : COLORS.enemyMissile;
     const px = Math.max(3, pr.radius * 32);
     const shadow = this.scene.add.ellipse(0, 0, px * 2, px, COLORS.shadow, 0.3);
@@ -114,32 +115,32 @@ export class CombatEffects {
     private readonly air: Phaser.GameObjects.Graphics,
   ) {}
 
-  /** Turns the latest simulation events into visual effects. */
-  handle(events: CombatEvent[], world: CombatWorld, playerId: string): void {
+  /** Turns the latest simulation events into visual effects. `time` is the simulation time now. */
+  handle(events: CombatEvent[], fighters: Fighter[], time: number, playerId: string): void {
     for (const e of events) {
       switch (e.type) {
         case 'cast':
           this.telegraphs.push({
             fighterId: e.fighterId,
             angle: e.angle,
-            startedAt: world.time,
+            startedAt: Math.min(time, e.endsAt),
             endsAt: e.endsAt,
           });
           break;
         case 'slash': {
           this.telegraphs = this.telegraphs.filter((t) => t.fighterId !== e.fighterId);
-          const f = world.fighters.find((x) => x.id === e.fighterId);
+          const f = fighters.find((x) => x.id === e.fighterId);
           if (f)
             this.flashes.push({
               x: f.x,
               y: f.y,
               angle: e.angle,
-              until: world.time + COMBAT_FX.slashFlashSeconds,
+              until: time + COMBAT_FX.slashFlashSeconds,
             });
           break;
         }
         case 'projectileEnd':
-          if (e.reason !== 'expired') this.impacts.push({ x: e.x, y: e.y, startedAt: world.time });
+          if (e.reason !== 'expired') this.impacts.push({ x: e.x, y: e.y, startedAt: time });
           break;
         case 'hit':
           this.damageNumber(e.x, e.y, e.damage, e.targetId === playerId);
