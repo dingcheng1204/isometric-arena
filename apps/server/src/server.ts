@@ -47,6 +47,23 @@ interface Conn {
   playerId: string | null;
 }
 
+/**
+ * True if the browser origin may connect. Empty list = any origin. A `*` in a pattern matches one or more
+ * letters, digits or dashes (never a dot), so `https://isometric-arena-*-ding-4ed7.vercel.app` allows every
+ * Vercel preview of the project but not other sites.
+ */
+export function originAllowed(origin: string, patterns: readonly string[]): boolean {
+  if (patterns.length === 0) return true;
+  return patterns.some((p) => {
+    if (!p.includes('*')) return p === origin;
+    const re = p
+      .split('*')
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[a-z0-9-]+');
+    return new RegExp(`^${re}$`).test(origin);
+  });
+}
+
 export async function startGameServer(opts: GameServerOptions): Promise<GameServer> {
   const manager = new RoomManager(opts.newToken ?? (() => randomUUID()));
   const startedAt = Date.now();
@@ -76,7 +93,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
   http.on('upgrade', (req: IncomingMessage, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     const origin = req.headers.origin ?? '';
-    if (url.pathname !== PATH || (allowed.length > 0 && !allowed.includes(origin))) {
+    if (url.pathname !== PATH || !originAllowed(origin, allowed)) {
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
       return;

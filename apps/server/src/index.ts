@@ -1,7 +1,8 @@
 // Entry point: reads configuration from the environment and starts the game server.
 //   PORT             listen port (default 8787)
-//   ALLOWED_ORIGINS  comma-separated browser origins allowed to connect (empty = any; set it in production)
-//   GIT_SHA          build version shown by /healthz
+//   ALLOWED_ORIGINS  comma-separated browser origins allowed to connect; `*` matches one DNS label part
+//                    (empty = any; set it in production)
+//   GIT_SHA          build version shown by /healthz (Render's RENDER_GIT_COMMIT is used if unset)
 
 import { startGameServer } from './server';
 
@@ -11,7 +12,11 @@ const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? '')
   .map((s) => s.trim())
   .filter(Boolean);
 
-const server = await startGameServer({ port, allowedOrigins, version: process.env.GIT_SHA?.trim() || 'dev' });
+const server = await startGameServer({
+  port,
+  allowedOrigins,
+  version: (process.env.GIT_SHA ?? process.env.RENDER_GIT_COMMIT)?.trim() || 'dev',
+});
 console.log(
   `game server listening on :${server.port} (ws path /play, health /healthz)` +
     (allowedOrigins.length ? `, origins: ${allowedOrigins.join(' ')}` : ', any origin'),

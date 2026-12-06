@@ -20,6 +20,9 @@ const serverUrl =
   process.env.E2E_GAME_SERVER_URL?.trim() || (remote ? '' : `ws://localhost:${LOCAL_GAME_SERVER_PORT}/play`);
 
 test.skip(!serverUrl, 'no game server for this run (set E2E_GAME_SERVER_URL)');
+// A free-plan host may be asleep: the first connection can take about a minute to wake it.
+const joinTimeout = remote ? 90_000 : 20_000;
+test.setTimeout(remote ? 180_000 : 60_000);
 
 async function snap(page: Page): Promise<Snap> {
   return page.evaluate(() => (window as unknown as { __arena: { snapshot(): Snap } }).__arena.snapshot());
@@ -30,7 +33,7 @@ async function joinAs(browser: Browser, name: string): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(`/?server=${encodeURIComponent(serverUrl)}&name=${name}`);
-  await expect.poll(async () => (await snap(page)).status, { timeout: 20_000 }).toBe('online');
+  await expect.poll(async () => (await snap(page)).status, { timeout: joinTimeout }).toBe('online');
   return page;
 }
 
@@ -94,7 +97,7 @@ test.describe('Phase 3 multiplayer', () => {
     const a = await joinAs(browser, 'Carol');
     const id = (await snap(a)).playerId;
     await a.reload();
-    await expect.poll(async () => (await snap(a)).status, { timeout: 20_000 }).toBe('online');
+    await expect.poll(async () => (await snap(a)).status, { timeout: joinTimeout }).toBe('online');
     expect((await snap(a)).playerId).toBe(id);
     await a.context().close();
   });

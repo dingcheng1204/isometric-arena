@@ -4,9 +4,9 @@
 
 ```
 packages/shared   @arena/shared — pure TypeScript game logic. No Phaser, no DOM (ESLint-enforced).
-                  Used by the client now and by the game server from Phase 3.
+                  Used by the client (offline + prediction) and by the game server.
 apps/web          @arena/web — Phaser 4 + Vite client: rendering, input, camera, debug UI.
-apps/server       (Phase 3) Node + ws authoritative server running @arena/shared.
+apps/server       Node + ws authoritative game server running @arena/shared (rooms, snapshots).
 e2e/              Playwright browser tests against the production build.
 ```
 
@@ -95,4 +95,9 @@ things) and `recording(note)` (replayable input recording). It never exposes liv
 
 ## Later phases (planned)
 
-- **Phase 3–5**: `apps/server` runs the same steps at 30 Hz authoritatively; see `NETWORK_PROTOCOL.md`.
+- **Phase 3** ✅: `apps/server` runs `stepWorld` at 60 Hz authoritatively and sends 20 Hz snapshots; the
+  client predicts the local player and interpolates the rest. See `NETWORK_PROTOCOL.md`.
+- **Sessions** (`apps/web/src/game/session/`): `ArenaScene` draws a `GameSession` — `LocalSession`
+  (offline training, simulation in the browser, recordings) or `NetSession` (online, `net/netModel.ts`).
+  `chooseSession` picks one from `?offline` / `?server=` / `VITE_GAME_SERVER_URL`.
+- **Phase 4–5**: authoritative combat rules (cooldown validation, disconnects), full matches.

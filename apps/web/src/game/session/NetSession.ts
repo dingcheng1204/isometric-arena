@@ -1,6 +1,7 @@
 // Online play: the game server runs the simulation; this session predicts the local player, reconciles with
 // server snapshots and interpolates everyone else (NetModel), over a Connection.
 
+import { NET_UI } from '../config/gameConfig';
 import { SIM_DT, type ArenaMap, type Fighter, type PlayerInput, type Recording } from '@arena/shared';
 import { Connection, type ConnectionStatus } from '../../net/connection';
 import { NetModel } from '../../net/netModel';
@@ -11,6 +12,8 @@ export class NetSession implements GameSession {
   private readonly conn: Connection;
   private model: NetModel | null = null;
   private connStatus: ConnectionStatus = 'connecting';
+  /** Clock (s) when we last stopped being online, for the "server is waking up" hint. */
+  private offlineSince: number;
   private failure = '';
 
   constructor(
@@ -19,8 +22,10 @@ export class NetSession implements GameSession {
     private readonly map: ArenaMap,
     private readonly clock: () => number = () => performance.now() / 1000,
   ) {
+    this.offlineSince = clock();
     this.conn = new Connection(url, name, {
       onStatus: (s, detail) => {
+        if (s !== 'online' && this.connStatus === 'online') this.offlineSince = this.clock();
         this.connStatus = s;
         if (detail) this.failure = detail;
       },
@@ -50,7 +55,12 @@ export class NetSession implements GameSession {
   statusText(): string {
     const s = this.status();
     if (s === 'failed') return this.failure || 'Could not connect';
-    if (s !== 'online' || !this.model) return s === 'reconnecting' ? 'Reconnecting…' : 'Connecting…';
+    if (s !== 'online' || !this.model) {
+      const base = s === 'reconnecting' ? 'Reconnecting…' : 'Connecting…';
+      return this.clock() - this.offlineSince > NET_UI.wakeHintSeconds
+        ? `${base} the game server may be waking up (free hosting sleeps when idle, up to ~1 min)`
+        : base;
+    }
     const players = Object.keys(this.model.names).filter((id) => id.startsWith('p')).length;
     const rtt = this.conn.rttMs === null ? '' : ` · ${Math.round(this.conn.rttMs)} ms`;
     return `Online · room ${this.model.roomId} · ${players} player${players === 1 ? '' : 's'}${rtt}`;

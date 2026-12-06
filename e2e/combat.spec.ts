@@ -40,7 +40,7 @@ test.describe('Phase 2 combat', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('/');
+    await page.goto('/?offline'); // training ground, even where a game server is configured
     await page.waitForFunction(() => {
       const a = (window as unknown as { __arena?: ArenaHook }).__arena;
       return !!a && a.snapshot() !== null;

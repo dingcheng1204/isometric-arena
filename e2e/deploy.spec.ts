@@ -20,7 +20,7 @@ test('game boots without errors', async ({ page }) => {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
-  await page.goto('/');
+  await page.goto('/?offline');
   await page.waitForFunction(() => {
     const a = (window as unknown as { __arena?: { snapshot(): unknown } }).__arena;
     return !!a && a.snapshot() !== null;

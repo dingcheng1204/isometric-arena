@@ -9,7 +9,7 @@ import {
   type ServerMessage,
   type SnapshotMessage,
 } from '@arena/shared';
-import { startGameServer, type GameServer } from './server';
+import { originAllowed, startGameServer, type GameServer } from './server';
 
 let server: GameServer;
 let url: string;
@@ -132,6 +132,23 @@ describe('game server over WebSocket', () => {
     expect(w2.playerId).toBe(w1.playerId);
     expect(w2.roomId).toBe(w1.roomId);
     a2.ws.close();
+  });
+});
+
+describe('originAllowed', () => {
+  const patterns = ['https://isometric-arena.vercel.app', 'https://isometric-arena-*-ding-4ed7.vercel.app'];
+  it('allows production and every preview of the project', () => {
+    expect(originAllowed('https://isometric-arena.vercel.app', patterns)).toBe(true);
+    expect(originAllowed('https://isometric-arena-git-phase-3-ding-4ed7.vercel.app', patterns)).toBe(true);
+    expect(originAllowed('https://isometric-arena-a1b2c3d4e-ding-4ed7.vercel.app', patterns)).toBe(true);
+  });
+  it('refuses look-alikes and other sites; an empty list allows any', () => {
+    expect(originAllowed('https://isometric-arena-x.evil.com-ding-4ed7.vercel.app', patterns)).toBe(false);
+    expect(originAllowed('https://isometric-arena--ding-4ed7.vercel.app', patterns)).toBe(false);
+    expect(originAllowed('https://isometric-arena.vercel.app.evil.com', patterns)).toBe(false);
+    expect(originAllowed('http://isometric-arena.vercel.app', patterns)).toBe(false);
+    expect(originAllowed('', patterns)).toBe(false);
+    expect(originAllowed('https://anything', [])).toBe(true);
   });
 });
 

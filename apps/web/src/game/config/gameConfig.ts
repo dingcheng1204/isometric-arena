@@ -76,3 +76,9 @@ export const COMBAT_FX = {
 
 /** Rolling input recording kept by the client for bug reports: 2 segments of this length. */
 export const RECORDING_SEGMENT_SECONDS = 15;
+
+/** Online play. */
+export const NET_UI = {
+  /** After this long without a connection, say the (free, idle-sleeping) server may be waking up. */
+  wakeHintSeconds: 4,
+} as const;

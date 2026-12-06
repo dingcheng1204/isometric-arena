@@ -70,7 +70,21 @@ Tests: 84 unit tests (Vitest), 8 browser tests (Playwright).
 Known limitations: fighters don't block each other's movement (bodies overlap); the slash has no line-of-sight
 check through pillars; dummies don't fight back (only the turret does); placeholder art.
 
-## Next: Phase 3 — Multiplayer foundation
+## Phase 3 — Multiplayer foundation (in progress)
 
-Own Node + `ws` server (`apps/server`) running `stepWorld` at 30 Hz, rooms, snapshots, client prediction and
-reconciliation, remote interpolation; choose and deploy the server host. See `NETWORK_PROTOCOL.md`.
+- [x] Protocol v1 in `packages/shared/src/protocol.ts` (types, limits, validation) — `docs/NETWORK_PROTOCOL.md`
+- [x] `apps/server`: Node + `ws`, rooms of 8 (auto-create), join/leave, resume token (30 s grace), origin
+      allowlist with wildcards, `/healthz`, 60 Hz sim / 20 Hz snapshots, per-player ack
+- [x] Inputs applied exactly once behind a 2-tick jitter buffer (never repeated) → prediction matches the
+      server exactly (bug found by e2e: repeating inputs caused a 0.15-tile correction; regression test added)
+- [x] Client: `GameSession` (offline / online), prediction + reconciliation + smoothing, remote
+      interpolation, name labels, connection status (with "server waking up" hint)
+- [x] e2e: two browsers on a local game server see each other move; reload resumes; `?offline`
+- [x] Deploy config: `Dockerfile` (one bundled file), `render.yaml` (Render free, now), `fly.toml` (later)
+- [ ] Render service created (owner, one-time) and `VITE_GAME_SERVER_URL` set in Vercel
+- [ ] Two browsers play each other on the deployed site
+
+Tests: 116 unit tests, 11 browser tests.
+
+Known limitations: combat runs on the server but isn't hardened yet (Phase 4); no lag compensation for
+hits on remote players; Render free sleeps after 15 min idle (~1 min to wake).
