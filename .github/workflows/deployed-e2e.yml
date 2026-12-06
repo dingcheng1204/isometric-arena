@@ -65,7 +65,7 @@ jobs:
         env:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           # Deployed game server for e2e/multiplayer.spec.ts (skipped when empty). See docs/DEPLOY.md.
-          E2E_GAME_SERVER_URL: ${{ vars.E2E_GAME_SERVER_URL }}
+          E2E_GAME_SERVER_URL: ${{ vars.E2E_GAME_SERVER_URL || 'wss://isometric-arena-server-2oog.onrender.com/play' }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
