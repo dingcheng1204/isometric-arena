@@ -81,7 +81,7 @@ check through pillars; dummies don't fight back (only the turret does); placehol
       interpolation, name labels, connection status (with "server waking up" hint)
 - [x] e2e: two browsers on a local game server see each other move; reload resumes; `?offline`
 - [x] Deploy config: `Dockerfile` (one bundled file, built and smoke-tested in CI), `render.yaml` (Render free, now), `fly.toml` (later)
-- [ ] Render service created (owner, one-time) and `VITE_GAME_SERVER_URL` set in Vercel
+- [x] Render service live (`isometric-arena-server-2oog`, Singapore) and `VITE_GAME_SERVER_URL` set in Vercel
 - [ ] Two browsers play each other on the deployed site
 
 Tests: 116 unit tests, 11 browser tests.

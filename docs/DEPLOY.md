@@ -8,6 +8,10 @@ it bundles the server into a single `server.mjs` (no `node_modules` at runtime).
 
 No credit card. Good for testing with a handful of players.
 
+**Live:** service `isometric-arena-server-2oog` (Blueprint `isometric-arena`, Singapore) —
+`wss://isometric-arena-server-2oog.onrender.com/play`, health `https://isometric-arena-server-2oog.onrender.com/healthz`.
+Vercel `VITE_GAME_SERVER_URL` (Production + Preview) points there; the deployed-site e2e uses it too.
+
 - Sleeps after 15 minutes without traffic; the next connection wakes it in about a minute. The client
   keeps retrying and shows "the game server may be waking up".
 - 750 free instance hours per workspace per month (one always-on service fits).
@@ -19,6 +23,9 @@ No credit card. Good for testing with a handful of players.
 
 Then set the URL in Vercel (done by the agent through the Vercel connector):
 `VITE_GAME_SERVER_URL = wss://<service>.onrender.com/play` for Production and Preview, and redeploy.
+
+Changes outside the `buildFilter` paths (e.g. only `.dockerignore`) don't redeploy on their own: trigger a
+deploy from the Render dashboard (or the Render connector).
 
 Check: `https://<service>.onrender.com/healthz` → `{"ok":true,...,"version":"<commit>"}`.
 
