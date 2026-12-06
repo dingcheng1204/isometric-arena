@@ -13,6 +13,8 @@ export interface DebugInfo {
   zoom: number;
   cameraCheckPx: number | null;
   viewport: { width: number; height: number };
+  /** One-line combat summary (HP, cast/dash, cooldowns, projectiles, recording length). */
+  combat?: string;
 }
 
 const f2 = (n: number) => n.toFixed(2);
@@ -31,7 +33,8 @@ export class DebugOverlay {
     const help = document.createElement('div');
     help.id = 'controls-help';
     help.innerHTML =
-      '<b>WASD</b> move · <b>Mouse</b> aim · <b>Wheel</b> zoom · <b>0</b> reset zoom · ' +
+      '<b>WASD</b> move · <b>Mouse</b> aim · <b>LMB</b> missile · <b>Q</b> slash · <b>Space</b> dash · ' +
+      '<b>Wheel</b> zoom · <b>0</b> reset zoom · ' +
       '<b>G</b> grid &amp; collision · <b>F3</b> / <b>`</b> debug panel';
     parent.appendChild(help);
 
@@ -57,6 +60,7 @@ export class DebugOverlay {
       `move dir       ${d.moveDir}   speed ${f2(d.speed)} t/s`,
       `camera check   ${d.cameraCheckPx === null ? '—' : `${d.cameraCheckPx.toExponential(1)} px`}`,
       // Lets bug reports and screenshots name the exact build.
+      `combat         ${d.combat ?? '—'}`,
       `build          ${__BUILD_SHA__.slice(0, 7)}`,
     ];
     this.panel.textContent = lines.join('\n');

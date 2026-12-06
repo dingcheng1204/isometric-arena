@@ -46,4 +46,31 @@ Notes, decisions, checklist evidence and rollback: [`dinxnai/ship.md`](dinxnai/s
 - [x] Deployed-site e2e runs automatically on every successful preview and production deployment
       (`deployment_status`); verified on production `fc82bba` and preview `5633e19`
 
-## Next: Phase 2 — Combat prototype
+## Phase 2 — Combat prototype ✅ (2026-12-06)
+
+Acceptance — "can attack a dummy: hit → damage → death → reset": ✅ unit tests + browser test
+(`e2e/combat.spec.ts`: 10 missiles kill the dummy, it respawns 3 s later with full HP at its home).
+
+- [x] `CombatWorld` + `stepWorld` in `packages/shared`: pure, deterministic, JSON-safe; tuning in `combatConfig.ts`
+- [x] Basic attack (LMB, hold): magic missile, 10 dmg, 0.4 s interval, sub-stepped flight, stops at walls,
+      no tunnelling at 30 Hz
+- [x] Q slash: 0.3 s telegraphed wind-up (slower movement), 120° / 1.6-tile arc, 25 dmg, 3 s cooldown
+- [x] Space dash: ~2.9 tiles, stops at walls, 2 s cooldown, i-frames (projectiles pass through)
+- [x] HP 100, death, kill/death credit, respawn after 3 s with 0.5 s spawn protection
+- [x] Training ground: still dummy, patrolling dummy, turret that shoots back (player can be hit and die)
+- [x] Client: fighter/projectile views, telegraph, slash flash, impacts, damage numbers, HP bars, respawn
+      countdown, HUD (HP, cooldowns, K/D, death overlay), aim snapping onto sprites under the cursor
+- [x] Input recording & replay + world invariants; recorded session fixture replayed in tests;
+      browser recording replays identically in Node
+- [x] ESLint: no `Math.random` / `Date.now` / Node APIs in shared simulation code
+- [x] Floor baked into one texture (was ~2,700 primitives redrawn every frame)
+
+Tests: 84 unit tests (Vitest), 8 browser tests (Playwright).
+
+Known limitations: fighters don't block each other's movement (bodies overlap); the slash has no line-of-sight
+check through pillars; dummies don't fight back (only the turret does); placeholder art.
+
+## Next: Phase 3 — Multiplayer foundation
+
+Own Node + `ws` server (`apps/server`) running `stepWorld` at 30 Hz, rooms, snapshots, client prediction and
+reconciliation, remote interpolation; choose and deploy the server host. See `NETWORK_PROTOCOL.md`.

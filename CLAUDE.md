@@ -13,9 +13,10 @@ Real-time 8-player FFA PvP browser game: isometric pixel art, WASD + mouse aim. 
 2. **Gameplay runs in world coordinates** (Cartesian, 1 unit = 1 tile). Convert to iso screen pixels only
    for rendering, via `worldToScreen` / `screenToWorld` in `packages/shared`. Never move, collide or aim in
    screen space.
-3. **Game logic lives in `packages/shared` and is pure**: no Phaser, no DOM, no `Math.random` / `Date.now`
-   inside simulation steps (pass them in). ESLint enforces the Phaser/DOM part. From Phase 3 the server runs
-   this same code; anything in a Phaser Scene can't be server-authoritative.
+3. **Game logic lives in `packages/shared` and is pure**: no Phaser, no DOM, no Node APIs, no `Math.random` /
+   `Date.now` (ESLint enforces all of these). All combat rules go through `stepWorld`; the client only sends
+   `PlayerInput` and draws `world.events`. The world must stay JSON-safe (no Map/Set/undefined/Infinity).
+   From Phase 3 the server runs this same code.
 4. **Fixed timestep.** Simulation advances in `SIM_DT` steps through `createFixedStepper`; rendering
    interpolates. Never scale gameplay by the raw frame delta.
 5. **Depth = ground anchor.** Sort with `depthKey(anchor)` (`applyDepth` on the client). Sprites draw upward
@@ -28,7 +29,8 @@ Real-time 8-player FFA PvP browser game: isometric pixel art, WASD + mouse aim. 
 8. **Original art only.** Never use Ragnarok Online (or any other) copyrighted sprites, sounds or maps.
 9. **Every behaviour change gets a test.** Pure logic → Vitest next to the file. Something only visible in
    the browser → `e2e/*.spec.ts` via the read-only `window.__arena` hook. A bug fix starts with a failing test
-   that reproduces it.
+   that reproduces it — if the report has a recording (`window.__arena.recording()`), save it under
+   `packages/shared/replays/`, register it in `replays/index.ts`, and assert the bug in `src/replays.test.ts`.
 10. **Done means `npm run check` passes** (typecheck, lint, unit tests, build), plus `npm run test:e2e` when
     the change affects the running game. Update `docs/PROGRESS.md` when a phase item is finished.
 
@@ -49,4 +51,5 @@ npm run format       # prettier
 - `apps/web/` — Phaser 4 client (Vite)
 - `e2e/` — Playwright browser tests
 - `docs/` — PRD, architecture, roadmap, progress, network protocol (draft), original blueprint PDF
+- `packages/shared/replays/` — recorded sessions replayed as tests
 - `apps/server/` — not yet (Phase 3: own Node + `ws` authoritative server)

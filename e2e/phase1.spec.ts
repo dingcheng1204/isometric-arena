@@ -121,13 +121,20 @@ test.describe('Phase 1 sandbox', () => {
     await page.mouse.move(400, 600);
     const before = await expectAimMatches(page, 400, 600);
 
+    // Walk until the camera has scrolled the world under the still mouse by > 0.3 tiles (polling, not a fixed
+    // delay: slow runners cover less ground per wall-clock second), then check aim while still moving.
     await page.keyboard.down('d');
-    await page.waitForTimeout(500);
-    const during = await expectAimMatches(page, 400, 600);
+    await expect
+      .poll(
+        async () => {
+          const s = await snap(page);
+          return Math.hypot(s.mouseWorld!.x - before.mouseWorld!.x, s.mouseWorld!.y - before.mouseWorld!.y);
+        },
+        { timeout: 10_000, message: 'camera scrolls under the still mouse' },
+      )
+      .toBeGreaterThan(0.3);
+    await expectAimMatches(page, 400, 600);
     await page.keyboard.up('d');
-    expect(
-      Math.hypot(during.mouseWorld!.x - before.mouseWorld!.x, during.mouseWorld!.y - before.mouseWorld!.y),
-    ).toBeGreaterThan(0.3);
 
     await page.mouse.move(700, 250);
     for (let i = 0; i < 4; i++) {

@@ -7,3 +7,8 @@ export * from './collision';
 export * from './movement';
 export * from './fixedStep';
 export * from './depth';
+export * from './combatConfig';
+export * from './geometry';
+export * from './world';
+export * from './invariants';
+export * from './recording';

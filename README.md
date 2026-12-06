@@ -5,8 +5,8 @@ mouse, and outplay everyone in a 5-minute match.
 
 **Play it: https://isometric-arena.vercel.app** (deployed from `main`)
 
-**Status: Phase 1 (game foundation) and 1.5 (deploy pipeline) done.** Phase 1 is a single-player sandbox: an isometric arena,
-movement, camera, mouse aim and depth sorting. Combat, multiplayer and accounts come in later phases
+**Status: Phases 1 (foundation), 1.5 (deploy pipeline) and 2 (combat prototype) done.** A single-player training ground: shoot,
+slash and dash at training dummies and a turret that shoots back. Multiplayer and accounts come in later phases
 ([roadmap](docs/ROADMAP.md)).
 
 ## Run it
@@ -33,14 +33,17 @@ or use a Chrome you already have: `PW_CHROMIUM_PATH=/usr/bin/google-chrome npm r
 
 ## Controls
 
-| Input         | Action                                             |
-| ------------- | -------------------------------------------------- |
-| W / A / S / D | Move (screen-relative, 8 directions)               |
-| Mouse         | Aim (continuous angle, shown as a ground line)     |
-| Mouse wheel   | Zoom (0.5×–3×)                                     |
-| 0             | Reset zoom                                         |
-| G             | Toggle tile grid, coordinates and collision circle |
-| F3 or `       | Toggle the debug panel                             |
+| Input         | Action                                                                                  |
+| ------------- | --------------------------------------------------------------------------------------- |
+| W / A / S / D | Move (screen-relative, 8 directions)                                                    |
+| Mouse         | Aim (continuous angle, shown as a ground line; snaps onto a character under the cursor) |
+| Left mouse    | Magic missile (hold to keep firing)                                                     |
+| Q             | Slash (short wind-up, wide arc)                                                         |
+| Space         | Dash (brief invulnerability)                                                            |
+| Mouse wheel   | Zoom (0.5×–3×)                                                                          |
+| 0             | Reset zoom                                                                              |
+| G             | Toggle tile grid, coordinates and collision circle                                      |
+| F3 or `       | Toggle the debug panel                                                                  |
 
 ## Architecture
 
@@ -53,13 +56,17 @@ packages/shared/   pure game logic (no Phaser, no DOM) — the future server run
   map.ts             deterministic test arena
   depth.ts           ground-anchor depth key
   fixedStep.ts       fixed-timestep accumulator
+  world.ts           combat world + stepWorld: attacks, projectiles, slash, dash, damage, respawn
+  combatConfig.ts    combat tuning (HP, damage, cooldowns, speeds)
+  recording.ts       input recording + exact replay; invariants.ts: world sanity checks
+packages/shared/replays/  recorded sessions replayed as regression tests
 apps/web/src/
   game/scenes/       ArenaScene — wires everything together
   game/camera/       follow, zoom, pointer → world (viewport.ts, unit-tested)
-  game/entities/     Player (sim state + view)
-  game/systems/      ground, obstacles, depth
-  game/input/        keyboard, pointer tracking
-  ui/                DOM debug panel
+  game/entities/     FighterView (player, dummies, turret)
+  game/systems/      ground (baked texture), obstacles, depth, projectiles + combat effects
+  game/input/        keyboard, pointer, aim snapping onto sprites (hoverTarget.ts)
+  ui/                DOM HUD and debug panel
 e2e/                 Playwright tests
 docs/                PRD, architecture, roadmap, progress, network protocol draft, blueprint PDF
 ```
@@ -81,13 +88,14 @@ Key ideas (details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)):
   WebSocket connections.
 - **Database & auth (Phase 7)** → Neon.
 
-## Known limitations (Phase 1)
+## Known limitations
 
 - Placeholder art drawn with Phaser Graphics. Real pixel-art sprites come in Phase 6.
 - The player sprite mirrors left/right only; 8-direction animation comes in Phase 6.
 - Movement is screen-relative and constant in world units, so horizontal movement looks faster on screen
   than vertical. That is how isometric projection works, and it keeps gameplay fair.
-- Single player only. No combat, networking or accounts yet.
+- Single player only (training ground). No networking or accounts yet.
+- Fighters don't block each other's movement; the slash ignores line of sight.
 - Desktop keyboard + mouse only.
 
 ## Credits

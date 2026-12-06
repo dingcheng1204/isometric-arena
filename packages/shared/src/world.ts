@@ -1,0 +1,462 @@
+// The combat world: every fighter and projectile, advanced by one deterministic fixed step.
+//
+// Rules this file keeps (the server will run it unchanged from Phase 3):
+//  - Pure and deterministic: same world + same inputs + same dt → same result. No Math.random, no clocks;
+//    iteration is in array order; ids are sequential.
+//  - JSON-safe state: no Map/Set/undefined/Infinity, so a world can be saved, sent and replayed exactly.
+//  - Clients send intents (PlayerInput). Hits, damage and deaths are decided here.
+
+import { moveWithCollision } from './collision';
+import {
+  BASIC_ATTACK,
+  DASH,
+  DUMMY_PATROL_SPEED,
+  FIGHTER,
+  PROJECTILE_SUBSTEP,
+  RESPAWN_SECONDS,
+  SLASH_SKILL,
+  SPAWN_PROTECTION_SECONDS,
+  TURRET,
+} from './combatConfig';
+import { PLAYER_MOVEMENT } from './constants';
+import { inSector, segmentCircleHit, triangleWave } from './geometry';
+import { keysToWorldDir, NO_INPUT, type PlayerInput } from './input';
+import { isBlocked, type ArenaMap } from './map';
+import { stepMovement } from './movement';
+
+export type FighterKind = 'player' | 'dummy' | 'turret';
+
+export interface Patrol {
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  speed: number;
+}
+
+export interface Fighter {
+  id: string;
+  kind: FighterKind;
+  x: number;
+  y: number;
+  /** Position before the latest step (render interpolation). */
+  prevX: number;
+  prevY: number;
+  vx: number;
+  vy: number;
+  /** Where it (re)spawns. */
+  homeX: number;
+  homeY: number;
+  /** Aim / facing direction, world radians. */
+  facing: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  /** World time it comes back, or -1 while alive. */
+  respawnAt: number;
+  attackReadyAt: number;
+  skillReadyAt: number;
+  dashReadyAt: number;
+  /** Slash wind-up in progress. */
+  cast: { angle: number; endsAt: number } | null;
+  dash: { dirX: number; dirY: number; endsAt: number } | null;
+  invulnerableUntil: number;
+  /** World time of the last hit taken, or -1. */
+  lastHitAt: number;
+  kills: number;
+  deaths: number;
+  damageDealt: number;
+  patrol: Patrol | null;
+}
+
+export interface Projectile {
+  id: string;
+  ownerId: string;
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  expiresAt: number;
+}
+
+export type CombatEvent =
+  | { type: 'attack'; fighterId: string; projectileId: string }
+  | { type: 'cast'; fighterId: string; angle: number; endsAt: number }
+  | { type: 'slash'; fighterId: string; angle: number; hits: number }
+  | { type: 'dash'; fighterId: string }
+  | { type: 'hit'; targetId: string; sourceId: string; damage: number; hpAfter: number; x: number; y: number }
+  | { type: 'death'; targetId: string; killerId: string }
+  | { type: 'respawn'; fighterId: string }
+  | { type: 'projectileEnd'; projectileId: string; reason: 'wall' | 'expired' | 'hit'; x: number; y: number };
+
+export interface CombatWorld {
+  /** Seconds since the world started. */
+  time: number;
+  tick: number;
+  fighters: Fighter[];
+  projectiles: Projectile[];
+  nextId: number;
+  /** Events produced by the latest step only. */
+  events: CombatEvent[];
+}
+
+export type InputsById = Record<string, PlayerInput | undefined>;
+
+export interface FighterSpec {
+  id: string;
+  kind: FighterKind;
+  x: number;
+  y: number;
+  patrol?: Patrol;
+}
+
+export function createFighter(spec: FighterSpec): Fighter {
+  return {
+    id: spec.id,
+    kind: spec.kind,
+    x: spec.x,
+    y: spec.y,
+    prevX: spec.x,
+    prevY: spec.y,
+    vx: 0,
+    vy: 0,
+    homeX: spec.x,
+    homeY: spec.y,
+    facing: 0,
+    radius: FIGHTER.radius,
+    hp: FIGHTER.maxHp,
+    maxHp: FIGHTER.maxHp,
+    alive: true,
+    respawnAt: -1,
+    attackReadyAt: 0,
+    skillReadyAt: 0,
+    dashReadyAt: 0,
+    cast: null,
+    dash: null,
+    invulnerableUntil: 0,
+    lastHitAt: -1,
+    kills: 0,
+    deaths: 0,
+    damageDealt: 0,
+    patrol: spec.patrol ?? null,
+  };
+}
+
+export function createWorld(specs: FighterSpec[]): CombatWorld {
+  return { time: 0, tick: 0, fighters: specs.map(createFighter), projectiles: [], nextId: 1, events: [] };
+}
+
+/**
+ * The Phase 2 training ground around the first spawn: the player, a still dummy, a patrolling dummy and a
+ * turret just outside spawn range. Tile choices are checked against createArenaMap in the tests.
+ */
+export function createTrainingWorld(map: ArenaMap, playerId = 'p1'): CombatWorld {
+  const spawn = map.spawns[0]!;
+  return createWorld([
+    { id: playerId, kind: 'player', x: spawn.x, y: spawn.y },
+    { id: 'dummy-still', kind: 'dummy', x: 6.5, y: 3.5 },
+    {
+      id: 'dummy-patrol',
+      kind: 'dummy',
+      x: 3.5,
+      y: 6.5,
+      patrol: { ax: 3.5, ay: 6.5, bx: 6.5, by: 6.5, speed: DUMMY_PATROL_SPEED },
+    },
+    { id: 'turret', kind: 'turret', x: 12.5, y: 5.5 },
+  ]);
+}
+
+export function findFighter(world: CombatWorld, id: string): Fighter | undefined {
+  return world.fighters.find((f) => f.id === id);
+}
+
+function newId(world: CombatWorld, prefix: string): string {
+  return `${prefix}${world.nextId++}`;
+}
+
+function isInvulnerable(world: CombatWorld, f: Fighter): boolean {
+  return world.time < f.invulnerableUntil;
+}
+
+/**
+ * Applies damage from `source` to `target` (no effect if the target is dead or invulnerable).
+ * Handles death, kill credit and the respawn timer. Returns whether damage was dealt.
+ */
+export function applyDamage(
+  world: CombatWorld,
+  target: Fighter,
+  source: Fighter | undefined,
+  damage: number,
+): boolean {
+  if (!target.alive || isInvulnerable(world, target) || damage <= 0) return false;
+  const dealt = Math.min(damage, target.hp);
+  target.hp -= dealt;
+  target.lastHitAt = world.time;
+  if (source) source.damageDealt += dealt;
+  world.events.push({
+    type: 'hit',
+    targetId: target.id,
+    sourceId: source?.id ?? '',
+    damage: dealt,
+    hpAfter: target.hp,
+    x: target.x,
+    y: target.y,
+  });
+  if (target.hp <= 0) {
+    target.hp = 0;
+    target.alive = false;
+    target.deaths += 1;
+    target.respawnAt = world.time + RESPAWN_SECONDS;
+    target.cast = null;
+    target.dash = null;
+    target.vx = 0;
+    target.vy = 0;
+    if (source && source !== target) source.kills += 1;
+    world.events.push({ type: 'death', targetId: target.id, killerId: source?.id ?? '' });
+  }
+  return true;
+}
+
+function respawn(world: CombatWorld, f: Fighter): void {
+  f.alive = true;
+  f.hp = f.maxHp;
+  f.respawnAt = -1;
+  f.x = f.prevX = f.homeX;
+  f.y = f.prevY = f.homeY;
+  f.vx = f.vy = 0;
+  f.cast = null;
+  f.dash = null;
+  f.invulnerableUntil = world.time + SPAWN_PROTECTION_SECONDS;
+  world.events.push({ type: 'respawn', fighterId: f.id });
+}
+
+interface ProjectileSpec {
+  speed: number;
+  radius: number;
+  damage: number;
+  lifetime: number;
+}
+
+function fireProjectile(world: CombatWorld, owner: Fighter, angle: number, spec: ProjectileSpec): void {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  // Start just outside the owner's body so it never hits its own owner on the first sub-step.
+  const offset = owner.radius + spec.radius + 0.01;
+  const x = owner.x + dx * offset;
+  const y = owner.y + dy * offset;
+  const id = newId(world, 'pr');
+  world.projectiles.push({
+    id,
+    ownerId: owner.id,
+    x,
+    y,
+    prevX: x,
+    prevY: y,
+    vx: dx * spec.speed,
+    vy: dy * spec.speed,
+    radius: spec.radius,
+    damage: spec.damage,
+    expiresAt: world.time + spec.lifetime,
+  });
+  world.events.push({ type: 'attack', fighterId: owner.id, projectileId: id });
+}
+
+function resolveSlash(world: CombatWorld, caster: Fighter, angle: number): void {
+  let hits = 0;
+  for (const t of world.fighters) {
+    if (t === caster || !t.alive) continue;
+    if (inSector(caster.x, caster.y, SLASH_SKILL.range + t.radius, angle, SLASH_SKILL.arc, t.x, t.y)) {
+      if (applyDamage(world, t, caster, SLASH_SKILL.damage)) hits += 1;
+    }
+  }
+  world.events.push({ type: 'slash', fighterId: caster.id, angle, hits });
+}
+
+function stepPlayer(world: CombatWorld, f: Fighter, input: PlayerInput, dt: number, map: ArenaMap): void {
+  const t = world.time;
+  f.facing = input.aimAngle;
+
+  if (f.cast && t >= f.cast.endsAt) {
+    const angle = f.cast.angle;
+    f.cast = null;
+    resolveSlash(world, f, angle);
+  }
+
+  if (input.dash && !f.dash && !f.cast && t >= f.dashReadyAt) {
+    let dir = keysToWorldDir(input);
+    if (dir.x === 0 && dir.y === 0) dir = { x: Math.cos(input.aimAngle), y: Math.sin(input.aimAngle) };
+    f.dash = { dirX: dir.x, dirY: dir.y, endsAt: t + DASH.duration };
+    f.dashReadyAt = t + DASH.cooldown;
+    f.invulnerableUntil = Math.max(f.invulnerableUntil, t + DASH.iframes);
+    world.events.push({ type: 'dash', fighterId: f.id });
+  }
+
+  if (input.skill && !f.cast && !f.dash && t >= f.skillReadyAt) {
+    f.cast = { angle: input.aimAngle, endsAt: t + SLASH_SKILL.windup };
+    f.skillReadyAt = t + SLASH_SKILL.cooldown;
+    world.events.push({ type: 'cast', fighterId: f.id, angle: input.aimAngle, endsAt: f.cast.endsAt });
+  }
+
+  if (input.attack && !f.cast && !f.dash && t >= f.attackReadyAt) {
+    f.attackReadyAt = t + BASIC_ATTACK.interval;
+    fireProjectile(world, f, input.aimAngle, {
+      speed: BASIC_ATTACK.projectileSpeed,
+      radius: BASIC_ATTACK.projectileRadius,
+      damage: BASIC_ATTACK.damage,
+      lifetime: BASIC_ATTACK.projectileLifetime,
+    });
+  }
+
+  if (f.dash) {
+    const d = f.dash;
+    const pos = moveWithCollision(
+      map,
+      f.x,
+      f.y,
+      d.dirX * DASH.speed * dt,
+      d.dirY * DASH.speed * dt,
+      f.radius,
+    );
+    f.x = pos.x;
+    f.y = pos.y;
+    // Leave the dash at normal top speed in the same direction (momentum), then normal movement takes over.
+    f.vx = d.dirX * PLAYER_MOVEMENT.maxSpeed;
+    f.vy = d.dirY * PLAYER_MOVEMENT.maxSpeed;
+    if (t + dt >= d.endsAt) f.dash = null;
+    return;
+  }
+
+  const config = f.cast
+    ? { ...PLAYER_MOVEMENT, maxSpeed: PLAYER_MOVEMENT.maxSpeed * SLASH_SKILL.windupMoveFactor }
+    : PLAYER_MOVEMENT;
+  const next = stepMovement(f, input, dt, map, config, f.radius);
+  f.x = next.x;
+  f.y = next.y;
+  f.vx = next.vx;
+  f.vy = next.vy;
+}
+
+function stepDummy(world: CombatWorld, f: Fighter, dt: number): void {
+  const p = f.patrol;
+  if (!p) return;
+  const len = Math.hypot(p.bx - p.ax, p.by - p.ay);
+  if (len < 1e-9) return;
+  // Position is a pure function of world time: back and forth between a and b.
+  const period = (2 * len) / p.speed;
+  const k = triangleWave(world.time, period);
+  const x = p.ax + (p.bx - p.ax) * k;
+  const y = p.ay + (p.by - p.ay) * k;
+  f.vx = dt > 0 ? (x - f.x) / dt : 0;
+  f.vy = dt > 0 ? (y - f.y) / dt : 0;
+  f.x = x;
+  f.y = y;
+}
+
+function stepTurret(world: CombatWorld, f: Fighter): void {
+  if (world.time < f.attackReadyAt) return;
+  let target: Fighter | undefined;
+  let best = TURRET.range * TURRET.range;
+  for (const p of world.fighters) {
+    if (p.kind !== 'player' || !p.alive) continue;
+    const d2 = (p.x - f.x) ** 2 + (p.y - f.y) ** 2;
+    if (d2 <= best) {
+      best = d2;
+      target = p;
+    }
+  }
+  if (!target) return;
+  f.facing = Math.atan2(target.y - f.y, target.x - f.x);
+  f.attackReadyAt = world.time + TURRET.interval;
+  fireProjectile(world, f, f.facing, {
+    speed: TURRET.projectileSpeed,
+    radius: TURRET.projectileRadius,
+    damage: TURRET.damage,
+    lifetime: TURRET.projectileLifetime,
+  });
+}
+
+/** Moves one projectile through sub-steps. Returns why it ended, or null if it's still flying. */
+function stepProjectile(
+  world: CombatWorld,
+  pr: Projectile,
+  dt: number,
+  map: ArenaMap,
+): 'wall' | 'hit' | 'expired' | null {
+  pr.prevX = pr.x;
+  pr.prevY = pr.y;
+  const dist = Math.hypot(pr.vx, pr.vy) * dt;
+  const n = Math.max(1, Math.ceil(dist / PROJECTILE_SUBSTEP));
+  const owner = findFighter(world, pr.ownerId);
+  for (let i = 0; i < n; i++) {
+    const x0 = pr.x;
+    const y0 = pr.y;
+    const x1 = x0 + (pr.vx * dt) / n;
+    const y1 = y0 + (pr.vy * dt) / n;
+
+    // Earliest target touched along this sub-step (ties: array order).
+    let hitT = Infinity;
+    let hit: Fighter | undefined;
+    for (const f of world.fighters) {
+      if (f.id === pr.ownerId || !f.alive || isInvulnerable(world, f)) continue;
+      const tHit = segmentCircleHit(x0, y0, x1, y1, f.x, f.y, f.radius + pr.radius);
+      if (tHit !== null && tHit < hitT) {
+        hitT = tHit;
+        hit = f;
+      }
+    }
+    if (hit) {
+      pr.x = x0 + (x1 - x0) * hitT;
+      pr.y = y0 + (y1 - y0) * hitT;
+      applyDamage(world, hit, owner, pr.damage);
+      return 'hit';
+    }
+
+    pr.x = x1;
+    pr.y = y1;
+    if (isBlocked(map, Math.floor(x1), Math.floor(y1))) return 'wall';
+  }
+  return world.time >= pr.expiresAt ? 'expired' : null;
+}
+
+/**
+ * Advances the world by `dt` seconds. Mutates `world` in place (cheap, and what the server will do);
+ * clone first if you need the previous state. Inputs for players not listed count as idle.
+ */
+export function stepWorld(world: CombatWorld, inputs: InputsById, dt: number, map: ArenaMap): void {
+  world.events = [];
+  world.time += dt;
+  world.tick += 1;
+
+  for (const f of world.fighters) {
+    f.prevX = f.x;
+    f.prevY = f.y;
+  }
+
+  for (const f of world.fighters) {
+    if (!f.alive) {
+      if (world.time >= f.respawnAt) respawn(world, f);
+      continue;
+    }
+    if (f.kind === 'player') stepPlayer(world, f, inputs[f.id] ?? NO_INPUT, dt, map);
+    else if (f.kind === 'dummy') stepDummy(world, f, dt);
+    else stepTurret(world, f);
+  }
+
+  const flying: Projectile[] = [];
+  for (const pr of world.projectiles) {
+    const end = stepProjectile(world, pr, dt, map);
+    if (end) world.events.push({ type: 'projectileEnd', projectileId: pr.id, reason: end, x: pr.x, y: pr.y });
+    else flying.push(pr);
+  }
+  world.projectiles = flying;
+}
+
+/** Deep copy. Goes through JSON on purpose: the world must stay JSON-safe to be saved and replayed. */
+export function cloneWorld(world: CombatWorld): CombatWorld {
+  return JSON.parse(JSON.stringify(world)) as CombatWorld;
+}

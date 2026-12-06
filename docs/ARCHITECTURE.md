@@ -28,21 +28,55 @@ Movement is **screen-relative**: W moves up the screen, which is world (−1, �
 world units, so all 8 directions cover the same ground distance (on screen, horizontal movement looks faster
 than vertical because of the 2:1 projection — that's correct for isometric).
 
+## Combat world (Phase 2)
+
+`packages/shared/src/world.ts` holds the whole game state in one JSON-safe `CombatWorld` (fighters,
+projectiles, time, next id) and advances it with `stepWorld(world, inputsById, dt, map)`:
+
+1. Respawn anyone whose 3 s timer is up (0.5 s spawn protection).
+2. Each live fighter acts. Players: finish a slash wind-up → start dash → start slash → fire missile →
+   move (dash movement, or normal movement slowed during the wind-up). Dummies follow their patrol (a pure
+   function of world time). The turret shoots the nearest player in range.
+3. Projectiles move in ≤ 0.1-tile sub-steps: first target touched along the segment is hit (owner and
+   invulnerable fighters ignored), walls stop them, they fizzle after their lifetime.
+4. Everything that happened is in `world.events` (attack, cast, slash, dash, hit, death, respawn,
+   projectileEnd) — the client draws effects from these and nothing else.
+
+Determinism is enforced: no `Math.random` / `Date.now` / `performance.now` in shared code (ESLint), iteration in
+array order, sequential ids. Tuning lives in `combatConfig.ts`. Inputs are held-button states
+(`attack`, `skill`, `dash`), not presses, so a lost or repeated network packet can't drop or double an action.
+
+## Input recording and replay
+
+The client records every step's inputs (`createInputRecorder`, two rolling 15 s segments) together with the
+world at the start of the older segment. `window.__arena.recording(note)` exports the last 15–30 s as JSON;
+`replayRecording(rec, map)` reproduces it exactly — verified in e2e: a recording taken in the browser
+replays in Node to the identical world. `checkWorldInvariants` lists anything impossible (NaN, HP out of
+range, inside a wall, …). Recordings saved under `packages/shared/replays/` are replayed by
+`src/replays.test.ts` with invariants checked on every step: a recorded bug becomes a regression test.
+
 ## Frame order (client)
 
 `ArenaScene.update(time, delta)`:
 
-1. Read WASD → `MoveKeys`.
-2. `FixedStepper.advance(delta)` runs `stepMovement` 0..n times at `SIM_HZ` (60). Returns interpolation α.
-3. Player view placed at the α-interpolated position; depth = `depthKey(feet)`.
-4. **Camera moved** toward the player (`CameraController.update`, exponential smoothing, frame-rate independent).
-5. **Aim**: last mouse client position → `clientToWorld` with this frame's camera → angle from the player.
-6. Ground overlay (hovered tile, aim line) redrawn; debug panel refreshed at 10 Hz.
+1. Read WASD / Q / Space and the left mouse button.
+2. Aim for the simulation: the fighter under the cursor (aim snaps to its feet — see below) or the ground
+   point under the cursor, measured from the player's simulated position.
+3. `FixedStepper.advance(delta)` runs `stepWorld` 0..n times at `SIM_HZ` (60), recording each step's input.
+4. Fighter and projectile views placed at α-interpolated positions; depth = `depthKey(feet)`.
+5. **Camera moved** toward the player (`CameraController.update`, exponential smoothing, frame-rate independent).
+6. **Displayed aim** recomputed with this frame's camera (aim line, hovered tile, hover ring).
+7. Effects from this frame's events (telegraphs, slash flash, impacts, damage numbers); HUD and debug panel.
 
-Step 4 happens before step 5 on purpose. Phaser's built-in `startFollow` moves the camera later, in
+Step 5 happens before step 6 on purpose. Phaser's built-in `startFollow` moves the camera later, in
 `preRender`, so aim computed in `update()` would use last frame's camera and lag one frame while scrolling.
 That lag was measured at one sim step (0.075 tiles at full speed) and is gone with the custom follow;
 `e2e/phase1.spec.ts` checks aim against Phaser's own `getWorldPoint` while the camera moves.
+
+**Aim snapping.** In isometric view the ground point under the cursor is behind a character's drawn body, so
+clicking on a dummy's chest used to aim past it (measured: 28 shots, 0 hits from 3 tiles). When the cursor is
+over a fighter's sprite box (`input/hoverTarget.ts`, scaled by zoom, top-most sprite wins), the aim goes to that
+fighter's feet. This only changes how the client reads the cursor; the simulation still decides hits.
 
 ## Depth sorting
 
@@ -55,13 +89,10 @@ at a time so the player slides along walls.
 
 ## Test hook
 
-`window.__arena.snapshot()` returns a read-only copy of player state, mouse world point, aim angle, zoom
-and player depth. Playwright tests use it; it never exposes live objects for writing.
+`window.__arena` (read-only, used by Playwright): `snapshot()` (player incl. HP/cooldowns, every fighter,
+projectile count, mouse world point, hover target, aim, zoom, depth, event totals), `worldToClient(x, y)` (to aim at
+things) and `recording(note)` (replayable input recording). It never exposes live objects for writing.
 
 ## Later phases (planned)
 
-- **Phase 2**: combat state and rules (HP, attacks, projectiles, cooldowns, dash) go in `packages/shared` as
-  pure step functions, tested headlessly; Phaser only draws them.
 - **Phase 3–5**: `apps/server` runs the same steps at 30 Hz authoritatively; see `NETWORK_PROTOCOL.md`.
-- **Input recording**: inputs are already `PlayerInput { seq, keys, aimAngle }`. Recording them makes any bug
-  replayable in a unit test — the basis for AI self-repair.
