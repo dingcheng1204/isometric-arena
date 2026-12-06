@@ -21,22 +21,28 @@ export class NetSession implements GameSession {
     name: string,
     private readonly map: ArenaMap,
     private readonly clock: () => number = () => performance.now() / 1000,
+    room?: string,
   ) {
     this.offlineSince = clock();
-    this.conn = new Connection(url, name, {
-      onStatus: (s, detail) => {
-        if (s !== 'online' && this.connStatus === 'online') this.offlineSince = this.clock();
-        this.connStatus = s;
-        if (detail) this.failure = detail;
+    this.conn = new Connection(
+      url,
+      name,
+      {
+        onStatus: (s, detail) => {
+          if (s !== 'online' && this.connStatus === 'online') this.offlineSince = this.clock();
+          this.connStatus = s;
+          if (detail) this.failure = detail;
+        },
+        onMessage: (msg) => {
+          if (msg.t === 'welcome') {
+            this.model = new NetModel(msg, this.map, SIM_DT, this.clock());
+          } else if (msg.t === 'snapshot') {
+            this.model?.onSnapshot(msg, this.clock());
+          }
+        },
       },
-      onMessage: (msg) => {
-        if (msg.t === 'welcome') {
-          this.model = new NetModel(msg, this.map, SIM_DT, this.clock());
-        } else if (msg.t === 'snapshot') {
-          this.model?.onSnapshot(msg, this.clock());
-        }
-      },
-    });
+      room,
+    );
   }
 
   playerId(): string {

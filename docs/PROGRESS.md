@@ -70,7 +70,7 @@ Tests: 84 unit tests (Vitest), 8 browser tests (Playwright).
 Known limitations: fighters don't block each other's movement (bodies overlap); the slash has no line-of-sight
 check through pillars; dummies don't fight back (only the turret does); placeholder art.
 
-## Phase 3 — Multiplayer foundation (in progress)
+## Phase 3 — Multiplayer foundation ✅
 
 - [x] Protocol v1 in `packages/shared/src/protocol.ts` (types, limits, validation) — `docs/NETWORK_PROTOCOL.md`
 - [x] `apps/server`: Node + `ws`, rooms of 8 (auto-create), join/leave, resume token (30 s grace), origin
@@ -82,9 +82,39 @@ check through pillars; dummies don't fight back (only the turret does); placehol
 - [x] e2e: two browsers on a local game server see each other move; reload resumes; `?offline`
 - [x] Deploy config: `Dockerfile` (one bundled file, built and smoke-tested in CI), `render.yaml` (Render free, now), `fly.toml` (later)
 - [x] Render service live (`isometric-arena-server-2oog`, Singapore) and `VITE_GAME_SERVER_URL` set in Vercel
-- [ ] Two browsers play each other on the deployed site
+- [x] Two browsers play each other on the deployed site (deployed-site e2e against the Render server)
 
 Tests: 116 unit tests, 11 browser tests.
 
-Known limitations: combat runs on the server but isn't hardened yet (Phase 4); no lag compensation for
-hits on remote players; Render free sleeps after 15 min idle (~1 min to wake).
+## Phase 4 — Authoritative combat ✅
+
+The server already ran every rule from Phase 3 (clients only send inputs); Phase 4 proves it holds against a
+hostile client and makes player-vs-player fair.
+
+- [x] Hostile-client tests (`apps/server/src/cheating.test.ts`): input floods don't move faster than top
+      speed; attack / dash / skill spam is held to the cooldowns; extra fields (`hp`, `damage`, `kills`, `x`…)
+      are dropped; malformed values (NaN aim, bad seq, non-boolean keys, oversize batches) reject the message
+- [x] Fair respawn: players respawn at the spawn farthest from the nearest living enemy (home spawn when
+      alone, so offline play and recordings are unchanged)
+- [x] Disconnect handling: a dropped player is **away** for the 30 s resume grace — can't be hit, damaged or
+      targeted, drawn see-through with "(away)"; back to normal on resume
+- [x] Bug fix: after a page reload the server ignored every input until the new page's `seq` caught up with
+      the old one (minutes after a long session) — resume now starts a fresh input sequence (regression tests
+      in `room.test.ts` and `multiplayer.spec.ts`)
+- [x] Kill feed ("Alice defeated Bob", "You" for yourself), online and offline
+- [x] Private rooms: `?room=name` joins/opens a named room nobody else lands in (play with friends; every
+      online e2e uses a fresh one, so runs never share a room with real players or each other)
+- [x] Online training dummies moved to the arena centre, out of the lanes between spawns
+- [x] e2e: Alice shoots Bob dead — HP, kill, death, kill feed agree in both browsers; Bob respawns at the
+      far spawn; a closed page shows the player away and untargetable
+
+- [x] `/healthz` lists the server's features; online e2e tests skip on a web preview whose live server is
+      older than the PR (the server deploys after merge), and production runs first wait for Render to deploy
+      the merged server (`e2e/waitForGameServer.ts`), so new server behaviour is tested on the real host
+- [x] `npm run typecheck` now also covers `e2e/` and `playwright.config.ts`
+
+Tests: 139 unit tests, 13 browser tests.
+
+Known limitations: no lag compensation (you aim at where remote players are drawn, ~100 ms + half the round
+trip behind the server; slow missiles make this mostly fine); your own shots appear when the server echoes
+them (one round trip); no in-match scoreboard or timer yet (Phase 5); Render free sleeps after 15 min idle.

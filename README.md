@@ -5,9 +5,12 @@ mouse, and outplay everyone in a 5-minute match.
 
 **Play it: https://isometric-arena.vercel.app** (deployed from `main`)
 
-**Status: Phases 1 (foundation), 1.5 (deploy pipeline) and 2 (combat prototype) done.** A single-player training ground: shoot,
-slash and dash at training dummies and a turret that shoots back. Multiplayer and accounts come in later phases
-([roadmap](docs/ROADMAP.md)).
+**Status: Phases 1–4 done** (foundation, deploy pipeline, combat, online multiplayer with server-decided
+combat). Open the site in two browsers and fight: shoot, slash and dash; the game server decides every hit.
+Full matches (timer, scoreboard) and accounts come next ([roadmap](docs/ROADMAP.md)).
+
+URL options: `?name=Ding` (your name) · `?room=party` (a private room for you and friends with the same link)
+· `?offline` (single-player training ground with dummies and a turret).
 
 ## Run it
 

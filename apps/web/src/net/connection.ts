@@ -35,6 +35,8 @@ export class Connection {
     private readonly url: string,
     private readonly name: string,
     private readonly handlers: ConnectionHandlers,
+    /** Private room to join (?room=), or undefined for public play. */
+    private readonly room?: string,
   ) {
     this.open();
   }
@@ -69,6 +71,7 @@ export class Connection {
         protocol: PROTOCOL_VERSION,
         name: this.name,
         ...(resumeToken ? { resumeToken } : {}),
+        ...(this.room ? { room: this.room } : {}),
       });
       this.pingTimer = setInterval(() => this.send({ t: 'ping', clientTime: performance.now() }), PING_MS);
     });
@@ -85,6 +88,9 @@ export class Connection {
       } else if (msg.t === 'error' && msg.code === 'protocol') {
         this.fatal = true;
         this.handlers.onStatus('failed', 'This page is out of date for the game server — reload to update.');
+      } else if (msg.t === 'error' && msg.code === 'full') {
+        this.fatal = true;
+        this.handlers.onStatus('failed', `Room "${this.room ?? ''}" is full (8 players).`);
       }
       this.handlers.onMessage(msg);
     });

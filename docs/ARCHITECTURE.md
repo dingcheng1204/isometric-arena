@@ -100,4 +100,6 @@ things) and `recording(note)` (replayable input recording). It never exposes liv
 - **Sessions** (`apps/web/src/game/session/`): `ArenaScene` draws a `GameSession` — `LocalSession`
   (offline training, simulation in the browser, recordings) or `NetSession` (online, `net/netModel.ts`).
   `chooseSession` picks one from `?offline` / `?server=` / `VITE_GAME_SERVER_URL`.
-- **Phase 4–5**: authoritative combat rules (cooldown validation, disconnects), full matches.
+- **Phase 4** ✅: hostile-client tests (`apps/server/src/cheating.test.ts`), fair respawn
+  (`pickRespawnPoint`), away players during the resume grace (`setAway`), private rooms (`?room=`), kill feed.
+- **Phase 5**: full matches (countdown, 5-minute timer, scoreboard, results).

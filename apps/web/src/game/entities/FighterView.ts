@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import { worldToScreen, type Fighter } from '@arena/shared';
-import { COLORS, COMBAT_FX } from '../config/gameConfig';
+import { COLORS, COMBAT_FX, AWAY_ALPHA } from '../config/gameConfig';
 import { circleEllipseSize, drawIsoBox, fillPolygon } from '../isometric/isoShapes';
 import { applyDepth } from '../systems/depthSort';
 
@@ -80,6 +80,7 @@ export class FighterView {
     const p = worldToScreen(this.renderPos.x, this.renderPos.y);
     this.container.setPosition(p.x, p.y);
     applyDepth(this.container, this.renderPos.x, this.renderPos.y);
+    this.container.setAlpha(f.away ? AWAY_ALPHA : 1);
 
     if (!f.alive) {
       this.body.setAlpha(0.25);

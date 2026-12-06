@@ -3,6 +3,7 @@ import {
   applyPlayerStep,
   createArenaMap,
   findFighter,
+  isBlocked,
   MAX_PLAYERS,
   NET,
   NO_INPUT,
@@ -167,8 +168,10 @@ describe('Room', () => {
     expect(stopped.vx).toBe(0);
     expect(stopped.x).toBeGreaterThanOrEqual(x);
 
+    expect(findFighter(room.world, slot.playerId)!.away).toBe(true);
     const a2 = new FakeLink();
     expect(room.resume('tok1', a2)).toBe(slot);
+    expect(findFighter(room.world, slot.playerId)!.away).toBe(false);
     expect(a2.sent[0]).toMatchObject({ t: 'welcome', playerId: slot.playerId });
     // The old socket closing late must not cut off the new one.
     room.detach(slot.playerId, a, 11);
@@ -181,6 +184,42 @@ describe('Room', () => {
     expect(room.playerCount).toBe(0);
     expect(findFighter(room.world, slot.playerId)).toBeUndefined();
     expect(room.resume('tok1', new FakeLink())).toBeNull();
+  });
+
+  it('after a page reload (resume with a fresh input sequence starting at 1) the player can move again', () => {
+    // Regression: the slot kept the old connection's last seq, so a reloaded page — whose seq restarts at 1 —
+    // had every input ignored until it caught up (minutes, after a long session).
+    const room = newRoom();
+    const a = new FakeLink();
+    const slot = room.join('Ann', a);
+    room.receiveInputs(
+      slot.playerId,
+      Array.from({ length: 10 }, (_, i) => ({ ...NO_INPUT, seq: 1000 + i })),
+    );
+    for (let i = 0; i < 12; i++) room.tick(DT, 0);
+    expect(slot.ackSeq).toBe(1009);
+    room.detach(slot.playerId, a, 1);
+
+    const reloaded = new FakeLink();
+    room.resume('tok1', reloaded);
+    const before = findFighter(room.world, slot.playerId)!.x;
+    room.receiveInputs(slot.playerId, [right(1), right(2), right(3)]);
+    for (let i = 0; i < 3; i++) room.tick(DT, 2);
+    expect(slot.ackSeq).toBe(3);
+    expect(findFighter(room.world, slot.playerId)!.x).toBeGreaterThan(before);
+  });
+
+  it('online training dummies stand on free tiles, far from every spawn and its lanes', () => {
+    const room = newRoom(true);
+    const dummies = room.world.fighters.filter((f) => f.kind === 'dummy');
+    expect(dummies.length).toBe(2);
+    for (const d of dummies) {
+      const points = [{ x: d.x, y: d.y }, ...(d.patrol ? [{ x: d.patrol.bx, y: d.patrol.by }] : [])];
+      for (const p of points) {
+        expect(isBlocked(map, Math.floor(p.x), Math.floor(p.y))).toBe(false);
+        for (const s of map.spawns) expect(Math.hypot(p.x - s.x, p.y - s.y)).toBeGreaterThan(8);
+      }
+    }
   });
 
   it('removes a leaving player and their projectiles, and fills up to MAX_PLAYERS', () => {

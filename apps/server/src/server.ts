@@ -11,9 +11,10 @@ import {
   NET,
   parseClientMessage,
   PROTOCOL_VERSION,
+  SERVER_FEATURES,
   type ServerMessage,
 } from '@arena/shared';
-import { RoomManager } from './roomManager';
+import { RoomManager, RoomFullError } from './roomManager';
 import type { Room, ClientLink } from './room';
 
 export interface GameServerOptions {
@@ -77,6 +78,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         JSON.stringify({
           ok: true,
           protocol: PROTOCOL_VERSION,
+          features: SERVER_FEATURES,
           version: opts.version ?? 'dev',
           rooms: manager.rooms.size,
           players: manager.playerCount,
@@ -142,8 +144,17 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
           ws.close(4003, 'protocol mismatch');
           return;
         }
-        const placed =
-          (msg.resumeToken && manager.resume(msg.resumeToken, link)) || manager.join(msg.name, link);
+        let placed;
+        try {
+          placed =
+            (msg.resumeToken && manager.resume(msg.resumeToken, link)) ||
+            manager.join(msg.name, link, msg.room);
+        } catch (err) {
+          if (!(err instanceof RoomFullError)) throw err;
+          send({ t: 'error', code: 'full', message: `room ${err.roomName} is full` });
+          ws.close(4004, 'room full');
+          return;
+        }
         conn.room = placed.room;
         conn.playerId = placed.slot.playerId;
         clearTimeout(helloTimer);

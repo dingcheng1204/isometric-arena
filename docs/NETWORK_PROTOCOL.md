@@ -17,13 +17,16 @@ Own Node.js + `ws` server (`apps/server`), server-authoritative. Types, limits a
 
 1. Client opens `wss://<game-host>/play`. The server refuses the upgrade (403) if the browser `Origin` is not
    in `ALLOWED_ORIGINS` (patterns with `*` allowed, e.g. every Vercel preview of the project).
-2. Client → `hello { protocol: 1, name, resumeToken? }` within 5 s.
+2. Client → `hello { protocol: 1, name, resumeToken?, room? }` within 5 s.
 3. Server → `welcome { protocol, playerId, roomId, resumeToken, simHz, snapshotHz, world, names }`. The
    full world is sent once; the client builds its model from it.
-4. Joining picks the first room with a free slot (8 players per room), or opens a new one.
-5. If the socket drops, the player stays in the world (idle) for 30 s; a `hello` with the `resumeToken`
-   (kept in `sessionStorage`, so a page reload resumes) gets the same player back. The client reconnects
-   with exponential backoff (0.5 s → 10 s).
+4. Joining picks the first public room with a free slot (8 players per room), or opens a new one. With
+   `room` (lowercase letters, digits, dashes, ≤ 24; from `?room=` in the page URL) the player joins or opens
+   that private room instead; a full private room answers `error { code: 'full' }` and close code 4004.
+5. If the socket drops, the player stays in the world for 30 s, **away**: standing still, and can't be hit,
+   damaged or targeted. A `hello` with the `resumeToken` (kept in `sessionStorage`, so a page reload resumes)
+   gets the same player back, and starts a fresh input sequence (`seq` may restart at 1). The client
+   reconnects with exponential backoff (0.5 s → 10 s).
 6. Protocol mismatch → `error { code: 'protocol' }` and close code 4003 (the client stops retrying).
 
 ## Client → server

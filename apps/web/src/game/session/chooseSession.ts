@@ -4,8 +4,9 @@
 //   VITE_GAME_SERVER_URL     → the configured game server (set in Vercel for preview/production)
 //   otherwise                → offline training
 // ?name=Ding sets the player name (remembered in localStorage).
+// ?room=party joins (or opens) the private room "party" instead of a public one.
 
-import { sanitizeName, type ArenaMap } from '@arena/shared';
+import { sanitizeName, sanitizeRoomName, type ArenaMap } from '@arena/shared';
 import { LocalSession } from './LocalSession';
 import { NetSession } from './NetSession';
 import type { GameSession } from './types';
@@ -17,6 +18,12 @@ export function serverUrlFromEnvironment(search: string, envUrl: string | undefi
   if (params.has('offline')) return null;
   const url = (params.get('server') ?? envUrl ?? '').trim();
   return /^wss?:\/\//.test(url) ? url : null;
+}
+
+/** Private room from ?room=, made valid (lowercase, dashes); undefined for public play. */
+export function roomFromSearch(search: string): string | undefined {
+  const raw = new URLSearchParams(search).get('room');
+  return (raw && sanitizeRoomName(raw)) || undefined;
 }
 
 function playerName(search: string): string {
@@ -41,5 +48,7 @@ export function chooseSession(map: ArenaMap): GameSession {
     window.location.search,
     import.meta.env.VITE_GAME_SERVER_URL as string | undefined,
   );
-  return url ? new NetSession(url, playerName(window.location.search), map) : new LocalSession(map);
+  if (!url) return new LocalSession(map);
+  const search = window.location.search;
+  return new NetSession(url, playerName(search), map, undefined, roomFromSearch(search));
 }

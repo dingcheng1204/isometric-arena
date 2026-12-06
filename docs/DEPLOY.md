@@ -46,5 +46,6 @@ npm run dev -w @arena/server          # ws://localhost:8787/play, health http://
 npm run dev                           # client; open http://localhost:5173/?server=ws://localhost:8787/play
 ```
 
-URL options: `?server=<ws url>` picks a server, `?offline` forces the offline training ground, `?name=Ding`
+URL options: `?server=<ws url>` picks a server, `?room=party` joins a private room, `?offline` forces the
+offline training ground, `?name=Ding`
 sets your name.

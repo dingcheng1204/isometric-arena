@@ -82,3 +82,12 @@ export const NET_UI = {
   /** After this long without a connection, say the (free, idle-sleeping) server may be waking up. */
   wakeHintSeconds: 4,
 } as const;
+
+/** Kill feed (top left): how many lines and how long each stays. */
+export const KILL_FEED = {
+  maxLines: 5,
+  seconds: 6,
+} as const;
+
+/** Players who disconnected and may come back (away) are drawn see-through. */
+export const AWAY_ALPHA = 0.35;
