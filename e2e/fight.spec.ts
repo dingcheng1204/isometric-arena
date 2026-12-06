@@ -63,8 +63,10 @@ test.describe('Phase 4 authoritative combat', () => {
     expect((await snap(alice)).player).toMatchObject({ x: 3.5, y: 3.5 });
     expect((await snap(bob)).player).toMatchObject({ x: 26.5, y: 3.5 });
 
-    // Bob walks into range (missiles reach ~9.6 tiles).
-    await walkTo(bob, 10.5, 3.5);
+    // Bob walks into range (missiles reach ~9.6 tiles) down the middle of the open lane: rows 3–5 are clear
+    // across the map, but walls sit just above it at (14, 2) and (16, 2), and WASD steering zig-zags.
+    await walkTo(bob, 24.5, 4.6);
+    await walkTo(bob, 10.5, 4.6);
     await expect.poll(async () => fighter(await snap(alice), bobId)?.x ?? 99).toBeLessThan(11.5);
 
     // Alice holds the trigger on Bob until her view of the server says he's down.
