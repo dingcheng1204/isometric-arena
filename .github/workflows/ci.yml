@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -25,6 +28,8 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+      - name: build stamps version.json with the commit
+        run: test "$(node -p "require('./apps/web/dist/version.json').sha")" = "$GITHUB_SHA"
 
   e2e:
     name: browser tests (Playwright)
