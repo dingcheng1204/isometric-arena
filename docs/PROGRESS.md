@@ -43,7 +43,7 @@ Notes, decisions, checklist evidence and rollback: [`dinxnai/ship.md`](dinxnai/s
 - [x] Dependabot (TypeScript majors ignored until typescript-eslint supports them); Actions on v7
 - [x] `ship-checklist` run — verdict: verified, with ⚠️ items
 - ⚠️ No branch protection (private repo on GitHub Free): merge on green by convention
-- ⚠️ Vercel doesn't send `repository_dispatch` / `deployment_status` yet, so deployed-site e2e is started by
-  hand (`workflow_dispatch`). Likely Vercel GitHub App permissions — see `dinxnai/ship.md`
+- [x] Deployed-site e2e runs automatically on every successful preview and production deployment
+      (`deployment_status`); verified on production `fc82bba` and preview `5633e19`
 
 ## Next: Phase 2 — Combat prototype

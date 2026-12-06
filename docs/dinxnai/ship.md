@@ -37,9 +37,9 @@ Written by `ship-prerequisites` / `ship-setup` (dinxnai-skills). Values of secre
 
 ```
 PR opened/updated ──► CI: typecheck · lint · format · unit · build(+version.json check) ──► e2e (local build)
-        └──────────► Vercel preview deploy ──► repository_dispatch vercel.deployment.success ──► Deployed site e2e (preview URL, bypass header)
+        └──────────► Vercel preview deploy ──► deployment_status (or repository_dispatch) ──► Deployed site e2e (preview URL, bypass header)
 merge to main ─────► CI on main
-        └──────────► Vercel production deploy ──► repository_dispatch vercel.deployment.success ──► Deployed site e2e (production URL)
+        └──────────► Vercel production deploy ──► deployment_status (or repository_dispatch) ──► Deployed site e2e (production URL)
                                                     = post-deploy health check: serves the merged commit, game boots
 ```
 
@@ -113,11 +113,9 @@ items don't apply yet (—).
 | F2 rollback written down                  | ✅     | "Rollback" section above                                                                                                            |
 | F3 alerting                               | ⚠️     | GitHub emails failed runs, Vercel emails failed deployments; no runtime error tracking (static site; Phase 8)                       |
 
-**Open item — automatic post-deploy e2e not triggering (⚠️).** Vercel posts its commit status, but sends
-neither `repository_dispatch` (`vercel.deployment.success`) nor `deployment_status` for this repo, so
-`deployed-e2e.yml` only runs when started by hand (`workflow_dispatch` with `url` + `sha`). Vercel needs its
-GitHub App to have **Deployments** and **Contents** read/write. To check: GitHub → Settings → Applications →
-Installed GitHub Apps → Vercel → Configure (accept any pending permission request), and Vercel → isometric-arena
-→ Settings → Git → `deployment_status` Events toggle on. Then any push should start the workflow by itself.
+**Resolved (2026-12-06) — automatic post-deploy e2e.** Vercel sends no `repository_dispatch` for this repo,
+but with the Vercel project's `deployment_status` Events toggle on it creates GitHub Deployments, and
+`deployed-e2e.yml` now also listens to `deployment_status` (success only). Verified automatically: production
+`fc82bba` → 5/5, preview `5633e19` → 5/5. `workflow_dispatch` remains for manual runs.
 
 **Verdict:** pipeline verified for the static client, with the ⚠️ items above (stated causes and fixes).
