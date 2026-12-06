@@ -34,6 +34,7 @@ import { createGround, type GroundLayers } from '../systems/groundRenderer';
 import { createObstacles } from '../systems/obstacleRenderer';
 import { DebugOverlay } from '../../ui/debugOverlay';
 import { Hud } from '../../ui/hud';
+import { KillFeedModel, KillFeedView } from '../../ui/killFeed';
 
 /** Read-only snapshot for tests and tooling (exposed on window.__arena in main.ts). */
 export interface ArenaSnapshot {
@@ -54,7 +55,19 @@ export interface ArenaSnapshot {
     skillReadyAt: number;
     dashReadyAt: number;
   } | null;
-  fighters: Array<{ id: string; kind: string; x: number; y: number; hp: number; alive: boolean }>;
+  fighters: Array<{
+    id: string;
+    kind: string;
+    x: number;
+    y: number;
+    hp: number;
+    alive: boolean;
+    kills: number;
+    deaths: number;
+    away: boolean;
+  }>;
+  /** Kill feed lines on screen now, oldest first. */
+  killFeed: string[];
   names: Record<string, string>;
   projectiles: number;
   time: number;
@@ -85,6 +98,8 @@ export class ArenaScene extends Phaser.Scene {
   private airOverlay!: Phaser.GameObjects.Graphics;
   private debug!: DebugOverlay;
   private hud!: Hud;
+  private readonly killFeed = new KillFeedModel();
+  private killFeedView!: KillFeedView;
   private frame: Frame = { time: 0, fighters: [], projectiles: [], events: [] };
   private debugGeometry = false;
   private cameraPlaced = false;
@@ -119,6 +134,7 @@ export class ArenaScene extends Phaser.Scene {
     this.stepper = createFixedStepper(SIM_DT);
     this.debug = new DebugOverlay();
     this.hud = new Hud();
+    this.killFeedView = new KillFeedView();
 
     this.setDebugGeometry(false);
     this.input.keyboard?.on('keydown-G', () => this.setDebugGeometry(!this.debugGeometry));
@@ -179,6 +195,9 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     this.countEvents(this.frame.events, playerId);
+    const now = performance.now() / 1000;
+    this.killFeed.push(this.frame.events, names, playerId, now);
+    this.killFeedView.render(this.killFeed.visible(now));
     this.overlay.clear();
     this.airOverlay.clear();
     this.effects.handle(
@@ -225,7 +244,11 @@ export class ArenaScene extends Phaser.Scene {
         y,
         hp: f.hp,
         alive: f.alive,
+        kills: f.kills,
+        deaths: f.deaths,
+        away: f.away === true,
       })),
+      killFeed: this.killFeed.visible(performance.now() / 1000).map((l) => l.text),
       names: { ...this.session.names() },
       projectiles: this.frame.projectiles.length,
       time: this.frame.time,
@@ -265,7 +288,8 @@ export class ArenaScene extends Phaser.Scene {
         this.views.set(f.id, v);
       }
       v.sync(f, x, y, this.frame.time);
-      v.setName(this.session.mode === 'online' && f.kind === 'player' ? (names[f.id] ?? '') : '');
+      const label = this.session.mode === 'online' && f.kind === 'player' ? (names[f.id] ?? '') : '';
+      v.setName(label && f.away ? `${label} (away)` : label);
     }
     for (const [id, v] of this.views) {
       if (!seen.has(id)) {
@@ -292,7 +316,7 @@ export class ArenaScene extends Phaser.Scene {
     const cursor = clientToGame(this.pointer.clientX, this.pointer.clientY, rect, width, height);
     const candidates: HoverCandidate[] = [];
     for (const { f } of this.frame.fighters) {
-      if (f.id === playerId || !f.alive) continue;
+      if (f.id === playerId || !f.alive || f.away) continue;
       const v = this.views.get(f.id);
       if (!v) continue;
       const iso = worldToScreen(v.renderPos.x, v.renderPos.y);

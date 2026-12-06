@@ -1,50 +1,15 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { LOCAL_GAME_SERVER_PORT } from '../playwright.config';
+import { expect, test } from '@playwright/test';
+import { freshRoom, joinAs, joinTimeout, onlineSpec, otherPlayers, serverUrl, snap } from './online';
 
-// Phase 3: two browsers on the same game server see each other. Locally Playwright starts the server
-// (playwright.config.ts). Against a deployed site, set E2E_GAME_SERVER_URL (wss://…/play) or the spec is
-// skipped.
+// Phase 3: two browsers on the same game server see each other (helpers and server setup: online.ts).
 
-interface Snap {
-  mode: 'offline' | 'online';
-  status: string;
-  playerId: string;
-  player: { x: number; y: number; alive: boolean } | null;
-  fighters: Array<{ id: string; kind: string; x: number; y: number }>;
-  names: Record<string, string>;
-  net: { correction: number; pending: number; ackSeq: number; rttMs: number | null } | null;
-}
-
-const remote = Boolean(process.env.E2E_BASE_URL?.trim());
-const serverUrl =
-  process.env.E2E_GAME_SERVER_URL?.trim() || (remote ? '' : `ws://localhost:${LOCAL_GAME_SERVER_PORT}/play`);
-
-test.skip(!serverUrl, 'no game server for this run (set E2E_GAME_SERVER_URL)');
-// A free-plan host may be asleep: the first connection can take about a minute to wake it.
-const joinTimeout = remote ? 90_000 : 20_000;
-test.setTimeout(remote ? 180_000 : 60_000);
-
-async function snap(page: Page): Promise<Snap> {
-  return page.evaluate(() => (window as unknown as { __arena: { snapshot(): Snap } }).__arena.snapshot());
-}
-
-async function joinAs(browser: Browser, name: string): Promise<Page> {
-  // A context per player: separate storage, so separate resume tokens.
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await page.goto(`/?server=${encodeURIComponent(serverUrl)}&name=${name}`);
-  await expect.poll(async () => (await snap(page)).status, { timeout: joinTimeout }).toBe('online');
-  return page;
-}
-
-function otherPlayers(s: Snap) {
-  return s.fighters.filter((f) => f.kind === 'player' && f.id !== s.playerId);
-}
+onlineSpec();
 
 test.describe('Phase 3 multiplayer', () => {
   test('two browsers join one room, see each other by name, and see each other move', async ({ browser }) => {
-    const a = await joinAs(browser, 'Alice');
-    const b = await joinAs(browser, 'Bob');
+    const room = freshRoom('see');
+    const a = await joinAs(browser, 'Alice', room);
+    const b = await joinAs(browser, 'Bob', room);
 
     const sa = await snap(a);
     const sb = await snap(b);
@@ -93,12 +58,25 @@ test.describe('Phase 3 multiplayer', () => {
     await b.context().close();
   });
 
-  test('a page reload resumes the same player', async ({ browser }) => {
-    const a = await joinAs(browser, 'Carol');
+  test('a page reload resumes the same player, who can still move', async ({ browser }) => {
+    const a = await joinAs(browser, 'Carol', freshRoom('reload'));
     const id = (await snap(a)).playerId;
+    await a.keyboard.down('d');
+    await a.waitForTimeout(500);
+    await a.keyboard.up('d');
     await a.reload();
     await expect.poll(async () => (await snap(a)).status, { timeout: joinTimeout }).toBe('online');
     expect((await snap(a)).playerId).toBe(id);
+    // Regression: the reloaded page restarts its input sequence at 1 and the server used to ignore it.
+    const before = (await snap(a)).player!;
+    await a.keyboard.down('s');
+    await expect
+      .poll(async () => {
+        const now = (await snap(a)).player!;
+        return Math.hypot(now.x - before.x, now.y - before.y);
+      })
+      .toBeGreaterThan(0.5);
+    await a.keyboard.up('s');
     await a.context().close();
   });
 

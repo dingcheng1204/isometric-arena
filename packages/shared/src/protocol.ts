@@ -26,6 +26,8 @@ export const NET = {
   /** Largest client message accepted, bytes. */
   maxMessageBytes: 8 * 1024,
   maxNameLength: 16,
+  /** Private room names (?room=…): lowercase letters, digits and dashes. */
+  maxRoomNameLength: 24,
   /** A disconnected player keeps their fighter for this long and can resume with their token (seconds). */
   resumeGraceSeconds: 30,
   /** Server pings every this many ms; a client silent for 3 intervals is dropped. */
@@ -33,7 +35,8 @@ export const NET = {
 } as const;
 
 export type ClientMessage =
-  | { t: 'hello'; protocol: number; name: string; resumeToken?: string }
+  /** `room`: join (or open) the private room with this name instead of a public one. */
+  | { t: 'hello'; protocol: number; name: string; resumeToken?: string; room?: string }
   | { t: 'input'; inputs: PlayerInput[] }
   | { t: 'ping'; clientTime: number };
 
@@ -110,6 +113,18 @@ export function parseInput(v: unknown): PlayerInput | null {
 }
 
 /** Parses and validates a raw client message. Returns null for anything malformed or oversized. */
+const ROOM_NAME = new RegExp(`^[a-z0-9-]{1,${NET.maxRoomNameLength}}$`);
+
+/** Turns what someone typed (?room=My Room!) into a valid private room name, or '' if nothing is left. */
+export function sanitizeRoomName(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, NET.maxRoomNameLength)
+    .replace(/-+$/, '');
+}
+
 export function parseClientMessage(raw: string): ClientMessage | null {
   if (raw.length > NET.maxMessageBytes) return null;
   let v: unknown;
@@ -125,6 +140,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       const msg: ClientMessage = { t: 'hello', protocol: v.protocol as number, name: sanitizeName(v.name) };
       if (typeof v.resumeToken === 'string' && v.resumeToken.length > 0 && v.resumeToken.length <= 64) {
         msg.resumeToken = v.resumeToken;
+      }
+      if (v.room !== undefined) {
+        if (typeof v.room !== 'string' || !ROOM_NAME.test(v.room)) return null;
+        msg.room = v.room;
       }
       return msg;
     }

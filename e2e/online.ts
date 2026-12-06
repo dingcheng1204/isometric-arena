@@ -1,0 +1,107 @@
+// Helpers for online e2e specs (Phase 3+). Locally Playwright starts a game server (playwright.config.ts);
+// against a deployed site E2E_GAME_SERVER_URL (wss://…/play) points at the real one, else online specs skip.
+// Every test plays in its own private room (?room=), so leftover players from other runs, or real players
+// on the deployed server, never share its room and spawns are predictable.
+
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { LOCAL_GAME_SERVER_PORT } from '../playwright.config';
+
+export interface OnlineSnap {
+  mode: 'offline' | 'online';
+  status: string;
+  statusText: string;
+  playerId: string;
+  player: { x: number; y: number; hp: number; alive: boolean; kills: number; deaths: number } | null;
+  fighters: Array<{
+    id: string;
+    kind: string;
+    x: number;
+    y: number;
+    hp: number;
+    alive: boolean;
+    kills: number;
+    deaths: number;
+    away: boolean;
+  }>;
+  names: Record<string, string>;
+  hoverTargetId: string | null;
+  killFeed: string[];
+  net: { correction: number; pending: number; ackSeq: number; rttMs: number | null } | null;
+}
+
+export const remote = Boolean(process.env.E2E_BASE_URL?.trim());
+export const serverUrl =
+  process.env.E2E_GAME_SERVER_URL?.trim() || (remote ? '' : `ws://localhost:${LOCAL_GAME_SERVER_PORT}/play`);
+/** A free-plan host may be asleep: the first connection can take about a minute to wake it. */
+export const joinTimeout = remote ? 90_000 : 20_000;
+
+/** Call at the top of an online spec: skips it without a server, and allows for a sleeping host. */
+export function onlineSpec(): void {
+  test.skip(!serverUrl, 'no game server for this run (set E2E_GAME_SERVER_URL)');
+  test.setTimeout(remote ? 180_000 : 60_000);
+}
+
+/** A private room name nobody else will use. */
+export function freshRoom(label: string): string {
+  return `e2e-${label}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`.slice(0, 24);
+}
+
+export async function snap(page: Page): Promise<OnlineSnap> {
+  return page.evaluate(() =>
+    (window as unknown as { __arena: { snapshot(): OnlineSnap } }).__arena.snapshot(),
+  );
+}
+
+/** Opens the game as `name` in its own browser context (own storage → own resume token) and waits online. */
+export async function joinAs(browser: Browser, name: string, room: string): Promise<Page> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`/?server=${encodeURIComponent(serverUrl)}&name=${name}&room=${room}`);
+  await expect.poll(async () => (await snap(page)).status, { timeout: joinTimeout }).toBe('online');
+  return page;
+}
+
+export function otherPlayers(s: OnlineSnap) {
+  return s.fighters.filter((f) => f.kind === 'player' && f.id !== s.playerId);
+}
+
+const KEYS = ['w', 'a', 's', 'd'] as const;
+
+/**
+ * Walks the page's player to a world point by holding WASD, steering every 100 ms (movement keys are
+ * screen-relative: W is screen-up). Stops within `tolerance` tiles and releases the keys.
+ */
+export async function walkTo(page: Page, x: number, y: number, tolerance = 0.6, timeoutMs = 20_000) {
+  const held = new Set<string>();
+  const set = async (want: Set<string>) => {
+    for (const k of KEYS) {
+      if (want.has(k) && !held.has(k)) await page.keyboard.down(k);
+      if (!want.has(k) && held.has(k)) await page.keyboard.up(k);
+    }
+    held.clear();
+    for (const k of want) held.add(k);
+  };
+  const deadline = Date.now() + timeoutMs;
+  try {
+    for (;;) {
+      const me = (await snap(page)).player!;
+      const dx = x - me.x;
+      const dy = y - me.y;
+      if (Math.hypot(dx, dy) < tolerance) return;
+      if (Date.now() > deadline) throw new Error(`walkTo(${x}, ${y}) stuck at (${me.x}, ${me.y})`);
+      // World delta → screen direction (isometric: screenX ∝ dx − dy, screenY ∝ (dx + dy) / 2).
+      const sx = dx - dy;
+      const sy = (dx + dy) / 2;
+      const len = Math.hypot(sx, sy);
+      const want = new Set<string>();
+      if (sx > 0.38 * len) want.add('d');
+      if (sx < -0.38 * len) want.add('a');
+      if (sy > 0.38 * len) want.add('s');
+      if (sy < -0.38 * len) want.add('w');
+      await set(want);
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    await set(new Set());
+  }
+}

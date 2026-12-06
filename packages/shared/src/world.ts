@@ -68,6 +68,11 @@ export interface Fighter {
   deaths: number;
   damageDealt: number;
   patrol: Patrol | null;
+  /**
+   * Disconnected but still in the room (resume grace): can't be hit, targeted or damaged, and doesn't act.
+   * Missing in recordings made before Phase 4, which reads as false.
+   */
+  away: boolean;
 }
 
 export interface Projectile {
@@ -149,6 +154,7 @@ export function createFighter(spec: FighterSpec): Fighter {
     deaths: 0,
     damageDealt: 0,
     patrol: spec.patrol ?? null,
+    away: false,
   };
 }
 
@@ -191,6 +197,43 @@ export function removeFighter(world: CombatWorld, id: string): void {
   world.projectiles = world.projectiles.filter((p) => p.ownerId !== id);
 }
 
+/** Marks a player away (disconnected, waiting to resume) or back. Away players take no part in combat. */
+export function setAway(world: CombatWorld, id: string, away: boolean): void {
+  const f = findFighter(world, id);
+  if (!f) return;
+  f.away = away;
+  if (away) {
+    f.cast = null;
+    f.dash = null;
+  }
+}
+
+/** Alive and present: can be hit, damaged and targeted. */
+function isTargetable(f: Fighter): boolean {
+  return f.alive && !f.away;
+}
+
+/**
+ * Where a player respawns: the map spawn farthest from the nearest other living, present player (no
+ * spawning next to someone waiting for you). Ties go to the lowest spawn index. With nobody else around
+ * (offline training) it's the player's home spawn, as before.
+ */
+export function pickRespawnPoint(world: CombatWorld, map: ArenaMap, f: Fighter): { x: number; y: number } {
+  const enemies = world.fighters.filter((o) => o !== f && o.kind === 'player' && isTargetable(o));
+  if (enemies.length === 0 || map.spawns.length === 0) return { x: f.homeX, y: f.homeY };
+  let best = map.spawns[0]!;
+  let bestDist = -1;
+  for (const s of map.spawns) {
+    let nearest = Infinity;
+    for (const e of enemies) nearest = Math.min(nearest, (e.x - s.x) ** 2 + (e.y - s.y) ** 2);
+    if (nearest > bestDist) {
+      bestDist = nearest;
+      best = s;
+    }
+  }
+  return { x: best.x, y: best.y };
+}
+
 export function findFighter(world: CombatWorld, id: string): Fighter | undefined {
   return world.fighters.find((f) => f.id === id);
 }
@@ -213,7 +256,7 @@ export function applyDamage(
   source: Fighter | undefined,
   damage: number,
 ): boolean {
-  if (!target.alive || isInvulnerable(world, target) || damage <= 0) return false;
+  if (!isTargetable(target) || isInvulnerable(world, target) || damage <= 0) return false;
   const dealt = Math.min(damage, target.hp);
   target.hp -= dealt;
   target.lastHitAt = world.time;
@@ -242,12 +285,13 @@ export function applyDamage(
   return true;
 }
 
-function respawn(world: CombatWorld, f: Fighter): void {
+function respawn(world: CombatWorld, f: Fighter, map: ArenaMap): void {
+  const at = f.kind === 'player' ? pickRespawnPoint(world, map, f) : { x: f.homeX, y: f.homeY };
   f.alive = true;
   f.hp = f.maxHp;
   f.respawnAt = -1;
-  f.x = f.prevX = f.homeX;
-  f.y = f.prevY = f.homeY;
+  f.x = f.prevX = at.x;
+  f.y = f.prevY = at.y;
   f.vx = f.vy = 0;
   f.cast = null;
   f.dash = null;
@@ -289,7 +333,7 @@ function fireProjectile(world: CombatWorld, owner: Fighter, angle: number, spec:
 function resolveSlash(world: CombatWorld, caster: Fighter, angle: number): void {
   let hits = 0;
   for (const t of world.fighters) {
-    if (t === caster || !t.alive) continue;
+    if (t === caster || !isTargetable(t)) continue;
     if (inSector(caster.x, caster.y, SLASH_SKILL.range + t.radius, angle, SLASH_SKILL.arc, t.x, t.y)) {
       if (applyDamage(world, t, caster, SLASH_SKILL.damage)) hits += 1;
     }
@@ -411,7 +455,7 @@ function stepTurret(world: CombatWorld, f: Fighter): void {
   let target: Fighter | undefined;
   let best = TURRET.range * TURRET.range;
   for (const p of world.fighters) {
-    if (p.kind !== 'player' || !p.alive) continue;
+    if (p.kind !== 'player' || !isTargetable(p)) continue;
     const d2 = (p.x - f.x) ** 2 + (p.y - f.y) ** 2;
     if (d2 <= best) {
       best = d2;
@@ -451,7 +495,7 @@ function stepProjectile(
     let hitT = Infinity;
     let hit: Fighter | undefined;
     for (const f of world.fighters) {
-      if (f.id === pr.ownerId || !f.alive || isInvulnerable(world, f)) continue;
+      if (f.id === pr.ownerId || !isTargetable(f) || isInvulnerable(world, f)) continue;
       const tHit = segmentCircleHit(x0, y0, x1, y1, f.x, f.y, f.radius + pr.radius);
       if (tHit !== null && tHit < hitT) {
         hitT = tHit;
@@ -488,7 +532,7 @@ export function stepWorld(world: CombatWorld, inputs: InputsById, dt: number, ma
 
   for (const f of world.fighters) {
     if (!f.alive) {
-      if (world.time >= f.respawnAt) respawn(world, f);
+      if (world.time >= f.respawnAt) respawn(world, f, map);
       continue;
     }
     if (f.kind === 'player') {

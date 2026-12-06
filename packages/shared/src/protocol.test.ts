@@ -7,6 +7,7 @@ import {
   parseServerMessage,
   PROTOCOL_VERSION,
   sanitizeName,
+  sanitizeRoomName,
 } from './protocol';
 
 const goodInput = { ...NO_INPUT, seq: 5, aimAngle: 1, right: true };
@@ -32,6 +33,18 @@ describe('parseClientMessage', () => {
       JSON.stringify({ t: 'hello', protocol: 1, name: 'a', resumeToken: 'x'.repeat(200) }),
     );
     expect(bad).not.toHaveProperty('resumeToken');
+  });
+
+  it('accepts a private room name (lowercase letters, digits, dashes) and rejects anything else', () => {
+    const hello = (room: unknown) =>
+      parseClientMessage(JSON.stringify({ t: 'hello', protocol: 1, name: 'A', room }));
+    expect(hello('e2e-fight-42')).toMatchObject({ t: 'hello', room: 'e2e-fight-42' });
+    expect(hello(undefined)).not.toHaveProperty('room');
+    for (const bad of ['', 'Has Caps', 'a'.repeat(NET.maxRoomNameLength + 1), 'x/y', '../r1', 42]) {
+      expect(hello(bad), String(bad)).toBeNull();
+    }
+    expect(sanitizeRoomName(' My Room! ')).toBe('my-room');
+    expect(sanitizeRoomName('!!!')).toBe('');
   });
 
   it('accepts a batch of valid inputs', () => {

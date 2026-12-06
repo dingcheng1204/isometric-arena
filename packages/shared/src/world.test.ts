@@ -18,6 +18,8 @@ import {
   createTrainingWorld,
   createWorld,
   findFighter,
+  pickRespawnPoint,
+  setAway,
   stepWorld,
   type CombatEvent,
   type CombatWorld,
@@ -355,5 +357,105 @@ describe('training world', () => {
     const p = get(w, 'p1');
     const t = get(w, 'turret');
     expect(Math.hypot(t.x - p.x, t.y - p.y)).toBeGreaterThan(TURRET.range + 1);
+  });
+});
+
+describe('player vs player (Phase 4)', () => {
+  const pvp = (id: string, x: number, y: number): FighterSpec => ({ id, kind: 'player', x, y });
+  /** Open map with the given spawn points. */
+  function spawnMap(spawns: Array<[number, number]>): ArenaMap {
+    return { ...openMap(), spawns: spawns.map(([x, y]) => ({ x, y })) };
+  }
+
+  it('players damage and kill each other; the server-side world credits the kill', () => {
+    const map = openMap();
+    const w = createWorld([pvp('a', 5.5, 5.5), pvp('b', 9.5, 5.5)]);
+    run(w, map, 0.6); // past spawn protection
+    for (let i = 0; i < 900 && get(w, 'b').alive; i++) {
+      stepWorld(w, { a: input({ attack: true, aimAngle: 0 }) }, SIM_DT, map);
+    }
+    expect(get(w, 'b').alive).toBe(false);
+    expect(get(w, 'a').kills).toBe(1);
+    expect(get(w, 'b').deaths).toBe(1);
+  });
+
+  it('respawns a player at the spawn farthest from the other living players', () => {
+    const map = spawnMap([
+      [3.5, 3.5],
+      [26.5, 3.5],
+      [3.5, 26.5],
+      [26.5, 26.5],
+    ]);
+    // b's home is (3.5,26.5). a camps near (3.5,3.5) and c near (26.5,26.5): the two free corners tie
+    // (≈22 tiles from the nearest enemy each), and ties go to the lowest spawn index: (26.5,3.5).
+    const w = createWorld([pvp('a', 4.5, 4.5), pvp('b', 3.5, 26.5), pvp('c', 25.5, 25.5)]);
+    applyDamage(w, get(w, 'b'), get(w, 'a'), 1000);
+    run(w, map, RESPAWN_SECONDS + 0.05);
+    expect(get(w, 'b').alive).toBe(true);
+    expect([get(w, 'b').x, get(w, 'b').y]).toEqual([26.5, 3.5]);
+  });
+
+  it('pickRespawnPoint maximises the distance to the nearest living, present enemy', () => {
+    const map = spawnMap([
+      [3.5, 3.5],
+      [26.5, 3.5],
+      [15.5, 15.5],
+    ]);
+    const w = createWorld([pvp('me', 1.5, 1.5), pvp('x', 4.5, 3.5), pvp('y', 25.5, 4.5)]);
+    // Nearest-enemy distance: (3.5,3.5) ≈ 1, (26.5,3.5) ≈ 1.4, (15.5,15.5) ≈ 15 → the centre.
+    expect(pickRespawnPoint(w, map, get(w, 'me'))).toEqual({ x: 15.5, y: 15.5 });
+    // Dead and away players don't count.
+    get(w, 'x').alive = false;
+    setAway(w, 'y', true);
+    expect(pickRespawnPoint(w, map, get(w, 'me'))).toEqual({ x: 1.5, y: 1.5 }); // home when alone
+  });
+
+  it('a player with no enemies around (offline training) respawns at home, as before', () => {
+    const map = spawnMap([[26.5, 26.5]]);
+    const w = createWorld([pvp('p1', 5.5, 5.5), dummy('d', 6.5, 5.5)]);
+    applyDamage(w, get(w, 'p1'), get(w, 'd'), 1000);
+    run(w, map, RESPAWN_SECONDS + 0.05);
+    expect([get(w, 'p1').x, get(w, 'p1').y]).toEqual([5.5, 5.5]);
+  });
+
+  it('an away (disconnected) player takes no damage: projectiles and slashes pass, turrets ignore them', () => {
+    const map = openMap();
+    const w = createWorld([
+      pvp('a', 5.5, 5.5),
+      pvp('b', 8.5, 5.5),
+      { id: 't', kind: 'turret', x: 10.5, y: 5.5 },
+    ]);
+    setAway(w, 'b', true);
+    const events = run(w, map, 3.6, (world) => ({
+      a: input({ attack: world.time > 0.6, aimAngle: 0, skill: world.time > 1.6 }),
+    }));
+    expect(get(w, 'b').hp).toBe(FIGHTER.maxHp);
+    expect(events.some((e) => e.type === 'hit' && e.targetId === 'b')).toBe(false);
+    // a's shots fly through b and hit the turret behind; the turret shoots a, not b.
+    expect(events.some((e) => e.type === 'hit' && e.targetId === 't')).toBe(true);
+    expect(events.some((e) => e.type === 'hit' && e.targetId === 'a' && e.sourceId === 't')).toBe(true);
+    expect(applyDamage(w, get(w, 'b'), get(w, 'a'), 50)).toBe(false);
+
+    setAway(w, 'b', false);
+    expect(applyDamage(w, get(w, 'b'), get(w, 'a'), 50)).toBe(true);
+  });
+
+  it('a slash in range of an away player hits nothing', () => {
+    const map = openMap();
+    const w = createWorld([pvp('a', 5.5, 5.5), pvp('b', 6.5, 5.5)]);
+    setAway(w, 'b', true);
+    const events = run(w, map, 1, { a: input({ skill: true, aimAngle: 0 }) });
+    expect(events.find((e) => e.type === 'slash')).toMatchObject({ fighterId: 'a', hits: 0 });
+    setAway(w, 'b', false);
+    run(w, map, SLASH_SKILL.cooldown);
+    const again = run(w, map, 1, { a: input({ skill: true, aimAngle: 0 }) });
+    expect(again.find((e) => e.type === 'slash')).toMatchObject({ hits: 1 });
+  });
+
+  it('an away flag survives a JSON round trip (the world stays JSON-safe)', () => {
+    const w = createWorld([pvp('a', 5.5, 5.5)]);
+    setAway(w, 'a', true);
+    expect(cloneWorld(w)).toEqual(w);
+    expect(get(cloneWorld(w), 'a').away).toBe(true);
   });
 });

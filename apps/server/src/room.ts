@@ -12,6 +12,7 @@ import {
   NO_INPUT,
   PROTOCOL_VERSION,
   removeFighter,
+  setAway,
   stepWorld,
   type ArenaMap,
   type CombatEvent,
@@ -71,13 +72,14 @@ export class Room {
     this.world = createWorld(
       options.withDummies
         ? [
-            { id: 'dummy-still', kind: 'dummy', x: 6.5, y: 3.5 },
+            // In the middle of the pillar ring: practice targets that stay out of the lanes between spawns.
+            { id: 'dummy-still', kind: 'dummy', x: 15.5, y: 15.5 },
             {
               id: 'dummy-patrol',
               kind: 'dummy',
-              x: 3.5,
-              y: 6.5,
-              patrol: { ax: 3.5, ay: 6.5, bx: 6.5, by: 6.5, speed: DUMMY_PATROL_SPEED },
+              x: 14.5,
+              y: 13.5,
+              patrol: { ax: 14.5, ay: 13.5, bx: 16.5, by: 13.5, speed: DUMMY_PATROL_SPEED },
             },
           ]
         : [],
@@ -142,6 +144,10 @@ export class Room {
       slot.disconnectedAt = null;
       slot.queue = [];
       slot.buffering = true;
+      // A new connection starts a new input sequence (a reloaded page counts from 1 again).
+      slot.lastReceivedSeq = 0;
+      slot.ackSeq = 0;
+      setAway(this.world, slot.playerId, false);
       this.welcome(slot);
       return slot;
     }
@@ -149,7 +155,8 @@ export class Room {
   }
 
   /**
-   * A socket closed: keep the fighter (standing still) for the resume grace period. Ignored if the player has
+   * A socket closed: keep the fighter (standing still and away: untouchable) for the resume grace period.
+   * Ignored if the player has
    * already resumed on a newer connection (the old socket's close arrives after the new one attached).
    */
   detach(playerId: string, link: ClientLink, nowSec: number): void {
@@ -159,6 +166,7 @@ export class Room {
     slot.disconnectedAt = nowSec;
     slot.queue = [];
     slot.buffering = true;
+    setAway(this.world, playerId, true);
   }
 
   /** Removes a player immediately. */
