@@ -1,12 +1,14 @@
 # Runs the browser tests against a deployed site after Vercel reports a successful deployment.
-# Vercel for GitHub sends a `repository_dispatch` event of type `vercel.deployment.success` with the
-# deployment URL (client_payload.url) and commit (client_payload.git.sha). GitHub only runs this for the
-# workflow file on the default branch.
+# Vercel can report it two ways; both are accepted, and one run is kept per deployment URL:
+#  - `repository_dispatch` type `vercel.deployment.success` (client_payload.url / .git.sha);
+#  - GitHub Deployments → `deployment_status` (needs the "deployment_status Events" toggle in Vercel).
+# GitHub only runs these for the workflow file on the default branch. `workflow_dispatch` runs it by hand.
 # Preview: proves the PR build works on the real host (protected → bypass header).
 # Production: the post-deploy health check (fails if production isn't serving the deployed commit).
 name: Deployed site e2e
 
 on:
+  deployment_status:
   repository_dispatch:
     types:
       - 'vercel.deployment.success'
@@ -23,24 +25,26 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: deployed-e2e-${{ github.event.client_payload.url || inputs.url }}
-  cancel-in-progress: true
-
 jobs:
   e2e:
     name: browser tests on the deployed site
+    # deployment_status also fires for pending/failure; only test successful deployments.
+    if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
+    # Job-level so skipped (non-success) events never cancel a running test. One run per deployment URL.
+    concurrency:
+      group: deployed-e2e-${{ github.event.client_payload.url || github.event.deployment_status.environment_url || inputs.url }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Deployment details
         env:
-          PAYLOAD_URL: ${{ github.event.client_payload.url || inputs.url }}
-          PAYLOAD_SHA: ${{ github.event.client_payload.git.sha || inputs.sha }}
-          PAYLOAD_ENV: ${{ github.event.client_payload.environment }}
+          PAYLOAD_URL: ${{ github.event.client_payload.url || github.event.deployment_status.environment_url || github.event.deployment_status.target_url || inputs.url }}
+          PAYLOAD_SHA: ${{ github.event.client_payload.git.sha || github.event.deployment.sha || inputs.sha }}
+          PAYLOAD_ENV: ${{ github.event.client_payload.environment || github.event.deployment.environment }}
           PAYLOAD_PROJECT: ${{ github.event.client_payload.project.name }}
         run: |
-          echo "url=$PAYLOAD_URL sha=$PAYLOAD_SHA environment=$PAYLOAD_ENV project=$PAYLOAD_PROJECT"
+          echo "event=$GITHUB_EVENT_NAME url=$PAYLOAD_URL sha=$PAYLOAD_SHA environment=$PAYLOAD_ENV project=$PAYLOAD_PROJECT"
           url="$PAYLOAD_URL"
           case "$url" in http://*|https://*) ;; *) url="https://$url" ;; esac
           if [ -z "$PAYLOAD_URL" ] || [ -z "$PAYLOAD_SHA" ]; then
@@ -50,7 +54,7 @@ jobs:
           echo "EXPECTED_SHA=$PAYLOAD_SHA" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.client_payload.git.sha || inputs.sha }}
+          ref: ${{ github.event.client_payload.git.sha || github.event.deployment.sha || inputs.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
