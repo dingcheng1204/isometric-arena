@@ -10,12 +10,21 @@ on:
   repository_dispatch:
     types:
       - 'vercel.deployment.success'
+  # Manual run against any deployment URL (also the fallback while dispatch events aren't arriving).
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Deployment URL to test
+        required: true
+      sha:
+        description: Commit the deployment should be serving (full SHA)
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: deployed-e2e-${{ github.event.client_payload.url }}
+  group: deployed-e2e-${{ github.event.client_payload.url || inputs.url }}
   cancel-in-progress: true
 
 jobs:
@@ -26,8 +35,8 @@ jobs:
     steps:
       - name: Deployment details
         env:
-          PAYLOAD_URL: ${{ github.event.client_payload.url }}
-          PAYLOAD_SHA: ${{ github.event.client_payload.git.sha }}
+          PAYLOAD_URL: ${{ github.event.client_payload.url || inputs.url }}
+          PAYLOAD_SHA: ${{ github.event.client_payload.git.sha || inputs.sha }}
           PAYLOAD_ENV: ${{ github.event.client_payload.environment }}
           PAYLOAD_PROJECT: ${{ github.event.client_payload.project.name }}
         run: |
@@ -41,7 +50,7 @@ jobs:
           echo "EXPECTED_SHA=$PAYLOAD_SHA" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.client_payload.git.sha }}
+          ref: ${{ github.event.client_payload.git.sha || inputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
