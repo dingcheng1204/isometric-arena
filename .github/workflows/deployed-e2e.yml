@@ -48,7 +48,7 @@ jobs:
           fi
           echo "E2E_BASE_URL=$url" >> "$GITHUB_ENV"
           echo "EXPECTED_SHA=$PAYLOAD_SHA" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.client_payload.git.sha || inputs.sha }}
       - uses: actions/setup-node@v4
