@@ -76,9 +76,14 @@ test.describe('Phase 1 sandbox', () => {
     expect(errors, errors.join('\n')).toEqual([]);
   });
 
-  // Checks steady-state velocity while a key is held, not distance over wall-clock time: a slow CI machine
-  // can drop a long frame (the stepper caps catch-up at 0.25 s), which made distance-based checks flaky.
+  // Checks steady-state velocity while a key is held and waits for conditions instead of fixed delays.
+  // On slow CI runners (software WebGL) the game can run behind wall-clock time — long frames are capped
+  // at 0.25 s of catch-up — so "hold 350 ms, expect top speed" and distance-over-time checks were flaky.
   test('WASD reaches the same top speed in all 8 directions, in the right direction', async ({ page }) => {
+    const speedOf = async () => {
+      const s = await snap(page);
+      return Math.hypot(s.player.vx, s.player.vy);
+    };
     const MAX_SPEED = 4.5; // PLAYER_MOVEMENT.maxSpeed
     // Opposite pairs back to back, so the player returns near the spawn and never reaches a wall.
     // Expected world directions: screen dir (sx, sy) → world (sx/64 + sy/32, sy/32 − sx/64), normalized.
@@ -97,18 +102,19 @@ test.describe('Phase 1 sandbox', () => {
       const wy = sy / 32 - sx / 64;
       const len = Math.hypot(wx, wy);
       for (const k of keys) await page.keyboard.down(k);
-      await page.waitForTimeout(350); // top speed is reached in ~0.11 s of game time
+      // Top speed takes ~0.11 s of game time; allow generous wall-clock time for slow runners.
+      await expect
+        .poll(speedOf, { message: `${label} reaches top speed`, timeout: 5000 })
+        .toBeCloseTo(MAX_SPEED, 6);
       const s = await snap(page);
       for (const k of keys) await page.keyboard.up(k);
       const speed = Math.hypot(s.player.vx, s.player.vy);
-      expect(speed, `${label} speed`).toBeCloseTo(MAX_SPEED, 6);
       const dot = (s.player.vx * wx + s.player.vy * wy) / (speed * len);
       expect(dot, `${label} direction`).toBeGreaterThan(0.9999);
-      await page.waitForTimeout(250);
+      await expect
+        .poll(speedOf, { message: `${label}: stops when keys are released`, timeout: 5000 })
+        .toBe(0);
     }
-    await page.waitForTimeout(400);
-    const s = await snap(page);
-    expect(Math.hypot(s.player.vx, s.player.vy), 'stops when keys are released').toBe(0);
   });
 
   test('mouse aim stays exact while the camera scrolls, after zoom and after resize', async ({ page }) => {
