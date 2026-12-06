@@ -30,21 +30,20 @@ Also done:
 
 Tests: 41 unit tests (Vitest), 3 browser tests (Playwright).
 
-## Phase 1.5 — Ship pipeline 🟡 (blocked on Vercel account)
+## Phase 1.5 — Ship pipeline ✅ (2026-12-06)
 
-Notes, decisions and remaining steps: [`dinxnai/ship.md`](dinxnai/ship.md).
+Notes, decisions, checklist evidence and rollback: [`dinxnai/ship.md`](dinxnai/ship.md).
 
-- [x] Inventory (`ship-prerequisites`): repo, parts, clean CI build, secrets scan, access
-- [x] Decisions: trunk-based, previews owner-only + CI bypass, merge = production; repo stays private
-      (no branch protection on GitHub Free)
-- [x] `/version.json` + build SHA in the debug panel; CI checks the build is stamped with its commit
-- [x] Playwright can test a deployed URL (`E2E_BASE_URL`, Vercel bypass header); `e2e/deploy.spec.ts`
-- [x] `deployed-e2e.yml`: browser tests on every successful preview/production deployment (production run
-      = post-deploy health check)
-- [x] Dependabot (npm + GitHub Actions)
-- [ ] Vercel project — **blocked**: Vercel team "exceeded fair use limits" (402). Owner action needed.
-- [ ] Bypass secret in GitHub, first preview + production deploy verified, `ship-checklist`
+- [x] Vercel project `isometric-arena`: PRs → protected previews, `main` → production
+      (`https://isometric-arena.vercel.app`), Node 22, settings from `vercel.json`
+- [x] `/version.json` + build SHA in the debug panel; CI checks the stamp
+- [x] Deployed-site e2e (`deployed-e2e.yml`): browser tests against a preview or production URL, through
+      Vercel's protection bypass. Verified on production and on two previews (5/5 each)
+- [x] Rollback rehearsed (Instant Rollback ~15 s, promote back ~10 s)
+- [x] Dependabot (TypeScript majors ignored until typescript-eslint supports them); Actions on v7
+- [x] `ship-checklist` run — verdict: verified, with ⚠️ items
+- ⚠️ No branch protection (private repo on GitHub Free): merge on green by convention
+- ⚠️ Vercel doesn't send `repository_dispatch` / `deployment_status` yet, so deployed-site e2e is started by
+  hand (`workflow_dispatch`). Likely Vercel GitHub App permissions — see `dinxnai/ship.md`
 
 ## Next: Phase 2 — Combat prototype
-
-Can start before the Vercel block is resolved; it doesn't depend on deployment.

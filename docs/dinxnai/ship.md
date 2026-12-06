@@ -85,3 +85,39 @@ that the game boots without console errors. Runs automatically on every successf
 4. Open/refresh a PR → preview URL appears on the PR → "Deployed site e2e" passes on preview.
 5. Merge → production deploy → "Deployed site e2e" passes on production.
 6. Run `ship-checklist`.
+
+## Ship checklist (2026-12-06)
+
+Evidence-based run of `ship-checklist`. Static site: backend, database, function-region and preview-data
+items don't apply yet (—).
+
+| Check                                     | Status | Evidence                                                                                                                            |
+| ----------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| A1 CI runs on PRs and `main`, all green   | ✅     | `main` 7f07568: both jobs green; test PR #9 green after fix                                                                         |
+| A2 lint/typecheck/test/build actually run | ✅     | job log shows typecheck, lint, format:check, unit tests, build + version check, Playwright e2e                                      |
+| A3 duration + caching                     | ✅     | ~1 m 40 s total; npm cache restored on both jobs                                                                                    |
+| A4 least-privilege permissions            | ✅     | both workflows `contents: read`; no `id-token` anywhere                                                                             |
+| B1/B2 branch protection                   | ⚠️     | unavailable: private repo on GitHub Free (API 403). Accepted by owner; merge on green by convention. Fix: make public or GitHub Pro |
+| C1 failing PR can't merge                 | ⚠️     | PR #9 with failing `format:check` → `mergeable_state: unstable`, `mergeable: true` (not blocked — same cause as B)                  |
+| C2 preview works                          | ✅     | PR #9 preview READY (`target: null`); deployed-site e2e on it: 5 passed through the protection bypass                               |
+| C3/C4 preview data, cleanup               | —      | no env vars / backend yet                                                                                                           |
+| D1 merge deploys every part               | ✅     | each merge to `main` produced a Vercel production deployment for that SHA; nothing deployed by hand                                 |
+| D2/D3 migrations, cloud OIDC              | — / ✅ | no DB yet; no cloud keys in GitHub (only `VERCEL_AUTOMATION_BYPASS_SECRET`)                                                         |
+| D4 production health                      | ✅     | `/version.json` = `main` HEAD; deployed-site e2e on production: 5 passed                                                            |
+| D5 function region                        | —      | no functions                                                                                                                        |
+| E1 env vars per environment               | ✅     | none needed; bypass secret in GitHub (proven by preview run) and auto-exposed by Vercel                                             |
+| E2 no secrets in bundle                   | ✅     | `bundle_secrets_scan.py apps/web/dist` clean; a dummy `VERCEL_AUTOMATION_BYPASS_SECRET` at build time is not inlined                |
+| E3 no secrets in repo/history             | ✅     | tree scan clean; history scan no matches                                                                                            |
+| E4 no secrets in logs                     | ✅     | bypass value appears 0 times in deployed-e2e logs                                                                                   |
+| F1 rollback rehearsed                     | ✅     | Instant Rollback to 157e4a0 live in ~15 s; promote back to 7f07568 in ~10 s                                                         |
+| F2 rollback written down                  | ✅     | "Rollback" section above                                                                                                            |
+| F3 alerting                               | ⚠️     | GitHub emails failed runs, Vercel emails failed deployments; no runtime error tracking (static site; Phase 8)                       |
+
+**Open item — automatic post-deploy e2e not triggering (⚠️).** Vercel posts its commit status, but sends
+neither `repository_dispatch` (`vercel.deployment.success`) nor `deployment_status` for this repo, so
+`deployed-e2e.yml` only runs when started by hand (`workflow_dispatch` with `url` + `sha`). Vercel needs its
+GitHub App to have **Deployments** and **Contents** read/write. To check: GitHub → Settings → Applications →
+Installed GitHub Apps → Vercel → Configure (accept any pending permission request), and Vercel → isometric-arena
+→ Settings → Git → `deployment_status` Events toggle on. Then any push should start the workflow by itself.
+
+**Verdict:** pipeline verified for the static client, with the ⚠️ items above (stated causes and fixes).
