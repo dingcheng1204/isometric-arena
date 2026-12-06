@@ -9,7 +9,8 @@ Written by `ship-prerequisites` / `ship-setup` (dinxnai-skills). Values of secre
   public"). Owner chose to keep it private without protection.
 - **Parts**: web client only (`apps/web`, static Vite build → `apps/web/dist`). No API, functions, database,
   jobs or game server yet (game server from Phase 3, Neon from Phase 7).
-- **Deploy today**: nothing deployed. Vercel project creation is blocked (see Blockers).
+- **Deploy today**: Vercel project `isometric-arena` (`prj_16B96RGAfuOUY69g107qDPi4MQ5C`, team `Ding`), Git
+  integration with this repo, production branch `main`, Node 22.x. Build settings from `vercel.json`.
 - **Clean build** (GitHub Actions, fresh runner): `npm ci` ✅ · typecheck ✅ · lint ✅ · format ✅ · unit tests ✅ ·
   build ✅ · Playwright e2e ✅. Node 22 (`.nvmrc`). Build-time env vars: none required
   (`VERCEL_GIT_COMMIT_SHA` / `GITHUB_SHA` optional, stamped into `version.json`).
@@ -63,21 +64,23 @@ that the game boots without console errors. Runs automatically on every successf
   `request_rollback`). Instant, no rebuild. Then revert the bad commit on `main` with a PR.
 - Game server / database: added in Phase 3 / 7.
 
-## Blockers
+## History
 
-- **Vercel team blocked (2026-12-06)**: creating the project failed with `402 resource_creation_blocked` —
+- **Vercel team blocked (2026-12-06, resolved same day)**: creating the project failed with `402 resource_creation_blocked` —
   "Your Team exceeded our fair use limits and has been blocked." Account-level; the owner must check
   _Vercel → Usage_ for which project/resource exceeded the Hobby limits and resolve it (reduce usage, wait for
   the cycle, or upgrade). Then: create the project from the GitHub repo (settings come from `vercel.json`),
   enable Protection Bypass for Automation, add its value as the GitHub secret above, and merge the
   Phase 1.5 PR to trigger the first production deploy.
 
-## Remaining setup steps once Vercel works
+## Setup steps
 
-1. Create project `isometric-arena` linked to `dingcheng1204/isometric-arena` (production branch `main`;
-   build/install/output from `vercel.json`; Node 22).
-2. Keep Vercel Authentication for previews; generate a Protection Bypass for Automation secret.
-3. `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET -R dingcheng1204/isometric-arena`.
+1. ✅ Project `isometric-arena` created and linked (Node 22.x; build/install/output from `vercel.json`).
+2. ✅ Vercel Authentication on **previews only** (production `*.vercel.app` stays public); Protection Bypass
+   for Automation generated (note "GitHub Actions: deployed-e2e").
+3. GitHub secret `VERCEL_AUTOMATION_BYPASS_SECRET` = that bypass value (_Vercel → Settings → Deployment
+   Protection → Protection Bypass for Automation_). Set by the owner in _GitHub → Settings → Secrets and
+   variables → Actions_ (the agent environment can't write GitHub secrets).
 4. Open/refresh a PR → preview URL appears on the PR → "Deployed site e2e" passes on preview.
 5. Merge → production deploy → "Deployed site e2e" passes on production.
 6. Run `ship-checklist`.
