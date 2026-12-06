@@ -1,0 +1,52 @@
+# Isometric Arena — agent instructions
+
+Real-time 8-player FFA PvP browser game: isometric pixel art, WASD + mouse aim. Built phase by phase from
+`docs/blueprint/isometric_arena_prd_technical_blueprint.pdf` (summary and changed decisions in `docs/PRD.md`).
+
+**Read first:** `docs/PROGRESS.md` (where we are), `docs/ROADMAP.md` (what each phase must deliver),
+`docs/ARCHITECTURE.md` (how the code is organised and why).
+
+## Rules
+
+1. **Stay inside the current phase.** `docs/ROADMAP.md` lists each phase's scope and its "not yet" list. Do not
+   add multiplayer, accounts, combat, etc. before their phase. If a task needs it, say so and stop.
+2. **Gameplay runs in world coordinates** (Cartesian, 1 unit = 1 tile). Convert to iso screen pixels only
+   for rendering, via `worldToScreen` / `screenToWorld` in `packages/shared`. Never move, collide or aim in
+   screen space.
+3. **Game logic lives in `packages/shared` and is pure**: no Phaser, no DOM, no `Math.random` / `Date.now`
+   inside simulation steps (pass them in). ESLint enforces the Phaser/DOM part. From Phase 3 the server runs
+   this same code; anything in a Phaser Scene can't be server-authoritative.
+4. **Fixed timestep.** Simulation advances in `SIM_DT` steps through `createFixedStepper`; rendering
+   interpolates. Never scale gameplay by the raw frame delta.
+5. **Depth = ground anchor.** Sort with `depthKey(anchor)` (`applyDepth` on the client). Sprites draw upward
+   from their feet / footprint centre; collision shapes are separate from sprite bounds.
+6. **Camera is moved in `update()` by `CameraController.update`, before aim is computed.** Don't switch to
+   Phaser's `startFollow` — it moves the camera in `preRender`, after `update()`, and the aim then lags one
+   frame (measured: one sim step, 0.075 tiles, while walking).
+7. **No magic numbers**: gameplay tuning in `packages/shared/src/constants.ts`, client/render tuning in
+   `apps/web/src/game/config/gameConfig.ts`.
+8. **Original art only.** Never use Ragnarok Online (or any other) copyrighted sprites, sounds or maps.
+9. **Every behaviour change gets a test.** Pure logic → Vitest next to the file. Something only visible in
+   the browser → `e2e/*.spec.ts` via the read-only `window.__arena` hook. A bug fix starts with a failing test
+   that reproduces it.
+10. **Done means `npm run check` passes** (typecheck, lint, unit tests, build), plus `npm run test:e2e` when
+    the change affects the running game. Update `docs/PROGRESS.md` when a phase item is finished.
+
+## Commands
+
+```sh
+npm install
+npm run dev          # http://localhost:5173
+npm run check        # typecheck + lint + unit tests + build
+npm run test:e2e     # Playwright against the production build
+                     # (no Playwright browsers? PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e)
+npm run format       # prettier
+```
+
+## Layout
+
+- `packages/shared/` — pure game logic shared with the future server (`@arena/shared`)
+- `apps/web/` — Phaser 4 client (Vite)
+- `e2e/` — Playwright browser tests
+- `docs/` — PRD, architecture, roadmap, progress, network protocol (draft), original blueprint PDF
+- `apps/server/` — not yet (Phase 3: own Node + `ws` authoritative server)

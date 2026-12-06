@@ -1,0 +1,49 @@
+// Player input as the client will send it to the server from Phase 3: intents only, never results.
+
+import { screenDirToWorld, type Vec2 } from './isometric';
+import { normalize } from './vec';
+
+/** Which movement keys are held. W/A/S/D map to screen up/left/down/right. */
+export interface MoveKeys {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+}
+
+export interface PlayerInput extends MoveKeys {
+  /** Monotonic per-client sequence number (used for server reconciliation from Phase 3). */
+  seq: number;
+  /** Aim direction in world space, radians. Continuous — not snapped to 8 directions. */
+  aimAngle: number;
+}
+
+export const NO_KEYS: MoveKeys = { up: false, down: false, left: false, right: false };
+
+/** −1 / 0 / +1 per screen axis from the held keys; opposite keys cancel. */
+export function keysToScreenAxis(keys: MoveKeys): Vec2 {
+  return {
+    x: (keys.right ? 1 : 0) - (keys.left ? 1 : 0),
+    y: (keys.down ? 1 : 0) - (keys.up ? 1 : 0),
+  };
+}
+
+/**
+ * The world-space unit direction the keys ask for (or (0, 0)).
+ * Movement is screen-relative: W moves up the screen, which in world space is (−1, −1)/√2.
+ * The result is normalized, so diagonals are not faster than straight lines.
+ */
+export function keysToWorldDir(keys: MoveKeys): Vec2 {
+  const s = keysToScreenAxis(keys);
+  if (s.x === 0 && s.y === 0) return { x: 0, y: 0 };
+  const w = screenDirToWorld(s.x, s.y);
+  return normalize(w.x, w.y);
+}
+
+/** One of 8 compass names for the held keys, for debug display ("none" when idle). */
+export function keysToLabel(keys: MoveKeys): string {
+  const s = keysToScreenAxis(keys);
+  const v = s.y < 0 ? 'N' : s.y > 0 ? 'S' : '';
+  const h = s.x > 0 ? 'E' : s.x < 0 ? 'W' : '';
+  return v + h || 'none';
+}

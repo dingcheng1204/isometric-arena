@@ -1,0 +1,13 @@
+{
+  "name": "@arena/shared",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pure game logic shared by the browser client and (from Phase 3) the game server. No Phaser, no DOM.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  }
+}
