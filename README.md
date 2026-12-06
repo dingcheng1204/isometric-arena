@@ -48,7 +48,7 @@ or use a Chrome you already have: `PW_CHROMIUM_PATH=/usr/bin/google-chrome npm r
 ## Architecture
 
 ```
-packages/shared/   pure game logic (no Phaser, no DOM) — the future server runs the same code
+packages/shared/   pure game logic (no Phaser, no DOM) — the game server runs the same code
   isometric.ts       world ↔ screen projection
   input.ts           keys → world direction, PlayerInput type
   movement.ts        fixed-step movement with acceleration
@@ -84,8 +84,8 @@ Key ideas (details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)):
   preview, `main` deploys to production, and `.github/workflows/deployed-e2e.yml` runs the browser tests
   against every successful deployment. Setup, decisions and rollback: [docs/dinxnai/ship.md](docs/dinxnai/ship.md).
 - Every build serves `/version.json` with its commit SHA (also shown in the debug panel).
-- **Game server (from Phase 3)** → a long-running host (Fly.io / Railway / Render), since Vercel can't hold
-  WebSocket connections.
+- **Game server** → Render free plan for now (`render.yaml`), Fly.io later (`fly.toml`); same `Dockerfile`.
+  Vercel can't hold WebSocket connections. See [docs/DEPLOY.md](docs/DEPLOY.md).
 - **Database & auth (Phase 7)** → Neon.
 
 ## Known limitations
@@ -94,7 +94,7 @@ Key ideas (details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)):
 - The player sprite mirrors left/right only; 8-direction animation comes in Phase 6.
 - Movement is screen-relative and constant in world units, so horizontal movement looks faster on screen
   than vertical. That is how isometric projection works, and it keeps gameplay fair.
-- Single player only (training ground). No networking or accounts yet.
+- Online play is the Phase 3 foundation: movement and combat run on the server, not yet hardened. No accounts yet.
 - Fighters don't block each other's movement; the slash ignores line of sight.
 - Desktop keyboard + mouse only.
 

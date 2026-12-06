@@ -41,15 +41,16 @@ npm install
 npm run dev          # http://localhost:5173
 npm run check        # typecheck + lint + unit tests + build
 npm run test:e2e     # Playwright against the production build
+                     # also starts a local game server for e2e/multiplayer.spec.ts
                      # (no Playwright browsers? PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e)
 npm run format       # prettier
 ```
 
 ## Layout
 
-- `packages/shared/` — pure game logic shared with the future server (`@arena/shared`)
+- `packages/shared/` — pure game logic + network protocol, shared by client and server (`@arena/shared`)
 - `apps/web/` — Phaser 4 client (Vite)
 - `e2e/` — Playwright browser tests
-- `docs/` — PRD, architecture, roadmap, progress, network protocol (draft), original blueprint PDF
+- `docs/` — PRD, architecture, roadmap, progress, network protocol, deploy, original blueprint PDF
 - `packages/shared/replays/` — recorded sessions replayed as tests
-- `apps/server/` — not yet (Phase 3: own Node + `ws` authoritative server)
+- `apps/server/` — Node + `ws` authoritative game server (`npm run dev -w @arena/server`)

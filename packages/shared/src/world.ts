@@ -105,7 +105,12 @@ export interface CombatWorld {
   events: CombatEvent[];
 }
 
-export type InputsById = Record<string, PlayerInput | undefined>;
+/**
+ * Inputs for this step by player id. Missing → idle (NO_INPUT). `null` → the player sits this step out:
+ * no movement, no actions, velocity kept. The server uses that when a player's next input hasn't arrived,
+ * so it never invents steps the client didn't predict.
+ */
+export type InputsById = Record<string, PlayerInput | null | undefined>;
 
 export interface FighterSpec {
   id: string;
@@ -169,6 +174,21 @@ export function createTrainingWorld(map: ArenaMap, playerId = 'p1'): CombatWorld
     },
     { id: 'turret', kind: 'turret', x: 12.5, y: 5.5 },
   ]);
+}
+
+/** Adds a fighter (a player joining a room). Ids must be unique. */
+export function addFighter(world: CombatWorld, spec: FighterSpec): Fighter {
+  if (findFighter(world, spec.id)) throw new Error(`fighter ${spec.id} already exists`);
+  const f = createFighter(spec);
+  f.invulnerableUntil = world.time + SPAWN_PROTECTION_SECONDS;
+  world.fighters.push(f);
+  return f;
+}
+
+/** Removes a fighter (a player leaving) and the projectiles they own. */
+export function removeFighter(world: CombatWorld, id: string): void {
+  world.fighters = world.fighters.filter((f) => f.id !== id);
+  world.projectiles = world.projectiles.filter((p) => p.ownerId !== id);
 }
 
 export function findFighter(world: CombatWorld, id: string): Fighter | undefined {
@@ -277,14 +297,34 @@ function resolveSlash(world: CombatWorld, caster: Fighter, angle: number): void 
   world.events.push({ type: 'slash', fighterId: caster.id, angle, hits });
 }
 
-function stepPlayer(world: CombatWorld, f: Fighter, input: PlayerInput, dt: number, map: ArenaMap): void {
-  const t = world.time;
+/** Side effects of a player step that only the authoritative world performs. */
+export interface PlayerStepEffects {
+  slash(angle: number): void;
+  fire(angle: number): void;
+  event(e: CombatEvent): void;
+}
+
+/**
+ * One player's step: starts actions (dash, slash wind-up, missile) and moves. Mutates `f`.
+ *
+ * `stepWorld` passes effects that spawn projectiles, resolve slashes and record events. Client-side
+ * prediction passes `null`: the same code then changes only the player's own movement and cooldown state,
+ * so a predicted step and the server's step move the player identically.
+ */
+export function applyPlayerStep(
+  f: Fighter,
+  input: PlayerInput,
+  dt: number,
+  t: number,
+  map: ArenaMap,
+  fx: PlayerStepEffects | null,
+): void {
   f.facing = input.aimAngle;
 
   if (f.cast && t >= f.cast.endsAt) {
     const angle = f.cast.angle;
     f.cast = null;
-    resolveSlash(world, f, angle);
+    fx?.slash(angle);
   }
 
   if (input.dash && !f.dash && !f.cast && t >= f.dashReadyAt) {
@@ -293,23 +333,18 @@ function stepPlayer(world: CombatWorld, f: Fighter, input: PlayerInput, dt: numb
     f.dash = { dirX: dir.x, dirY: dir.y, endsAt: t + DASH.duration };
     f.dashReadyAt = t + DASH.cooldown;
     f.invulnerableUntil = Math.max(f.invulnerableUntil, t + DASH.iframes);
-    world.events.push({ type: 'dash', fighterId: f.id });
+    fx?.event({ type: 'dash', fighterId: f.id });
   }
 
   if (input.skill && !f.cast && !f.dash && t >= f.skillReadyAt) {
     f.cast = { angle: input.aimAngle, endsAt: t + SLASH_SKILL.windup };
     f.skillReadyAt = t + SLASH_SKILL.cooldown;
-    world.events.push({ type: 'cast', fighterId: f.id, angle: input.aimAngle, endsAt: f.cast.endsAt });
+    fx?.event({ type: 'cast', fighterId: f.id, angle: input.aimAngle, endsAt: f.cast.endsAt });
   }
 
   if (input.attack && !f.cast && !f.dash && t >= f.attackReadyAt) {
     f.attackReadyAt = t + BASIC_ATTACK.interval;
-    fireProjectile(world, f, input.aimAngle, {
-      speed: BASIC_ATTACK.projectileSpeed,
-      radius: BASIC_ATTACK.projectileRadius,
-      damage: BASIC_ATTACK.damage,
-      lifetime: BASIC_ATTACK.projectileLifetime,
-    });
+    fx?.fire(input.aimAngle);
   }
 
   if (f.dash) {
@@ -339,6 +374,20 @@ function stepPlayer(world: CombatWorld, f: Fighter, input: PlayerInput, dt: numb
   f.y = next.y;
   f.vx = next.vx;
   f.vy = next.vy;
+}
+
+function stepPlayer(world: CombatWorld, f: Fighter, input: PlayerInput, dt: number, map: ArenaMap): void {
+  applyPlayerStep(f, input, dt, world.time, map, {
+    slash: (angle) => resolveSlash(world, f, angle),
+    fire: (angle) =>
+      fireProjectile(world, f, angle, {
+        speed: BASIC_ATTACK.projectileSpeed,
+        radius: BASIC_ATTACK.projectileRadius,
+        damage: BASIC_ATTACK.damage,
+        lifetime: BASIC_ATTACK.projectileLifetime,
+      }),
+    event: (e) => world.events.push(e),
+  });
 }
 
 function stepDummy(world: CombatWorld, f: Fighter, dt: number): void {
@@ -425,7 +474,7 @@ function stepProjectile(
 
 /**
  * Advances the world by `dt` seconds. Mutates `world` in place (cheap, and what the server will do);
- * clone first if you need the previous state. Inputs for players not listed count as idle.
+ * clone first if you need the previous state. See InputsById for missing / null inputs.
  */
 export function stepWorld(world: CombatWorld, inputs: InputsById, dt: number, map: ArenaMap): void {
   world.events = [];
@@ -442,8 +491,10 @@ export function stepWorld(world: CombatWorld, inputs: InputsById, dt: number, ma
       if (world.time >= f.respawnAt) respawn(world, f);
       continue;
     }
-    if (f.kind === 'player') stepPlayer(world, f, inputs[f.id] ?? NO_INPUT, dt, map);
-    else if (f.kind === 'dummy') stepDummy(world, f, dt);
+    if (f.kind === 'player') {
+      const input = inputs[f.id];
+      if (input !== null) stepPlayer(world, f, input ?? NO_INPUT, dt, map);
+    } else if (f.kind === 'dummy') stepDummy(world, f, dt);
     else stepTurret(world, f);
   }
 

@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Render Blueprint for the game server (free plan: no card; sleeps after 15 min idle, ~1 min to wake).
+# Create it once: Render dashboard → New → Blueprint → pick this repo. Deploys again on every push to main
+# that touches the server (buildFilter).
+services:
+  - type: web
+    name: isometric-arena-server
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore # closest Render region to Taiwan
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /healthz
+    buildFilter:
+      paths:
+        - apps/server/**
+        - packages/shared/src/**
+        - package-lock.json
+        - Dockerfile
+        - render.yaml
+    envVars:
+      # Production site and every Vercel preview of this project (see originAllowed in apps/server).
+      - key: ALLOWED_ORIGINS
+        value: https://isometric-arena.vercel.app,https://isometric-arena-*-ding-4ed7.vercel.app

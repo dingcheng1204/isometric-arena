@@ -40,7 +40,7 @@ test.describe('Phase 2 combat', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('/');
+    await page.goto('/?offline'); // training ground, even where a game server is configured
     await page.waitForFunction(() => {
       const a = (window as unknown as { __arena?: ArenaHook }).__arena;
       return !!a && a.snapshot() !== null;
@@ -136,8 +136,12 @@ test.describe('Phase 2 combat', () => {
       const a = (
         window as unknown as { __arena: ArenaHook & { game: { scene: { getScene(k: string): unknown } } } }
       ).__arena;
-      const scene = a.game.scene.getScene('arena') as { world: CombatWorld };
-      return { rec: a.recording() as unknown as Recording, live: JSON.parse(JSON.stringify(scene.world)) };
+      // Offline the simulation lives in the scene's LocalSession.
+      const scene = a.game.scene.getScene('arena') as { session: { world: CombatWorld } };
+      return {
+        rec: a.recording() as unknown as Recording,
+        live: JSON.parse(JSON.stringify(scene.session.world)),
+      };
     });
     expect(rec.frames.length).toBeGreaterThan(30);
     const { world } = replayRecording(rec, createArenaMap());

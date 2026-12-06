@@ -1,47 +1,74 @@
-# Network protocol (draft — implemented in Phase 3)
+# Network protocol (v1, Phase 3)
 
-Own Node.js + `ws` server, server-authoritative. Nothing here is built yet; this is the plan the Phase 3
-work starts from. Message types will live in `packages/shared/src/protocol.ts` so both sides share them.
+Own Node.js + `ws` server (`apps/server`), server-authoritative. Types, limits and validation live in
+`packages/shared/src/protocol.ts`, so client and server share them. JSON over one WebSocket per player.
 
-## Principles
+## Timing
 
-- Clients send **intents** (keys held, aim angle, "use skill Q") with a sequence number. Never results.
-- The server runs `@arena/shared` at **30 ticks/s**, decides movement, collision, hits, damage, deaths.
-- The server broadcasts **snapshots** at ~15–20 Hz plus discrete **events** (hit, death, respawn, kill feed).
-- Local player: client-side prediction + reconciliation against the last acknowledged input `seq`.
-- Remote players: interpolation ~100 ms behind the newest snapshot.
-- JSON first; switch to binary / delta encoding only if measurements say so.
+| What              | Rate             | Why                                                                                           |
+| ----------------- | ---------------- | --------------------------------------------------------------------------------------------- |
+| Simulation        | 60 Hz (`SIM_DT`) | Same step as the client, so client prediction runs the exact same code with the exact same dt |
+| Snapshots         | 20 Hz            | Every 3rd tick; remote players are interpolated 100 ms behind                                 |
+| Client input send | every frame      | Inputs (one per sim step, with `seq`) are batched and flushed once per rendered frame         |
+| Ping              | every 2 s        | Round-trip time for the HUD                                                                   |
+| Heartbeat         | every 5 s        | WebSocket ping; a connection that misses one is closed                                        |
 
 ## Connection
 
-1. Client opens `wss://<game-host>/play`.
-2. `hello { protocol: 1, name, classId, resumeToken? }`
-3. Server replies `welcome { playerId, roomId, resumeToken, tickRate, map: mapId, you: PlayerState }`.
-4. Room fills up to 8 players; joining picks any room with a free slot (no matchmaking rating in v1).
-5. Heartbeat every 5 s; no message for 15 s → disconnect.
-6. Reconnect within 30 s with `resumeToken` → same player, same stats.
+1. Client opens `wss://<game-host>/play`. The server refuses the upgrade (403) if the browser `Origin` is not
+   in `ALLOWED_ORIGINS` (patterns with `*` allowed, e.g. every Vercel preview of the project).
+2. Client → `hello { protocol: 1, name, resumeToken? }` within 5 s.
+3. Server → `welcome { protocol, playerId, roomId, resumeToken, simHz, snapshotHz, world, names }`. The
+   full world is sent once; the client builds its model from it.
+4. Joining picks the first room with a free slot (8 players per room), or opens a new one.
+5. If the socket drops, the player stays in the world (idle) for 30 s; a `hello` with the `resumeToken`
+   (kept in `sessionStorage`, so a page reload resumes) gets the same player back. The client reconnects
+   with exponential backoff (0.5 s → 10 s).
+6. Protocol mismatch → `error { code: 'protocol' }` and close code 4003 (the client stops retrying).
 
 ## Client → server
 
-| Type     | Payload                                                                           | Rate                                         |
-| -------- | --------------------------------------------------------------------------------- | -------------------------------------------- |
-| `input`  | `{ seq, up, down, left, right, aimAngle }`                                        | every sim step with a change, at least 10 Hz |
-| `action` | `{ seq, kind: 'attack' \| 'skillQ' \| 'skillE' \| 'skillR' \| 'dash', aimAngle }` | on press                                     |
-| `ping`   | `{ t }`                                                                           | 1 Hz                                         |
+| Type    | Payload                                                                                            | Notes                              |
+| ------- | -------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `hello` | `{ protocol, name, resumeToken? }`                                                                 | name sanitised, ≤ 16 chars         |
+| `input` | `{ inputs: PlayerInput[] }` — each `{ seq, up, down, left, right, aimAngle, attack, skill, dash }` | ≤ 30 per message; one per sim step |
+| `ping`  | `{ clientTime }`                                                                                   |                                    |
+
+Inputs are validated field by field (`parseInput`); unknown fields are dropped, bad messages counted (20 →
+disconnect). Messages are capped at 8 KB.
 
 ## Server → client
 
-| Type       | Payload                                                                                    |
-| ---------- | ------------------------------------------------------------------------------------------ |
-| `snapshot` | `{ tick, ackSeq, players: [{ id, x, y, vx, vy, hp, alive, facing }], projectiles: [...] }` |
-| `event`    | `{ tick, kind: 'hit' \| 'death' \| 'respawn' \| 'kill', ... }`                             |
-| `match`    | `{ status: 'waiting' \| 'countdown' \| 'playing' \| 'finished', remainingMs, scoreboard }` |
-| `pong`     | `{ t, serverTime }`                                                                        |
+| Type       | Payload                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| `welcome`  | see above                                                                                               |
+| `snapshot` | `{ tick, time, ackSeq, fighters, projectiles, events, names? }` (`names` only when someone joined/left) |
+| `pong`     | `{ clientTime, serverTime }`                                                                            |
+| `error`    | `{ code: 'protocol' \| 'full' \| 'bad-message' \| 'not-joined', message }`                              |
 
-`ackSeq` is the last input `seq` the server applied for the receiving player; the client drops older
-buffered inputs and replays newer ones on top of the server position (reconciliation).
+## Inputs on the server: exactly once, never invented
+
+Each player has an input queue. Every tick the server applies **one** queued input per player — never
+repeats one and never makes one up. A player whose next input hasn't arrived **sits the tick out** (`null`
+in `InputsById`: no movement, velocity kept). The server waits until 2 inputs are queued before applying a
+player's input (jitter buffer: absorbs uneven delivery). The queue holds at most 16 inputs (~0.27 s); older
+ones are dropped after a long stall.
+
+Because the server applies exactly the inputs the client predicted with, in the same order, with the same
+`dt` and the same code (`applyPlayerStep`), prediction matches the server exactly while nothing else
+touches the player (tested: `room.test.ts`, `netModel.test.ts`, and the e2e correction check).
+
+## Client: prediction, reconciliation, interpolation (`apps/web/src/net/netModel.ts`)
+
+- **Local player**: each sim step runs `applyPlayerStep` locally and keeps the input in a pending list.
+- **Reconciliation**: on each snapshot, drop pending inputs with `seq ≤ ackSeq`, reset the local player to
+  the server's state and replay the rest. Any visual jump is smoothed out over a few frames (snapped if
+  > 1.5 tiles).
+- **Remote players**: drawn 100 ms behind the server clock, interpolated between the two snapshots around
+  that time. Projectiles are extrapolated from their velocity.
+- **Clock**: server time is estimated from snapshot times with a smoothed offset.
 
 ## Hosting
 
-Vercel can't hold WebSockets or run a tick loop, so the server deploys separately (Fly.io / Railway /
-Render — decided in Phase 3). The web client reads the server URL from `VITE_GAME_SERVER_URL`.
+Vercel can't hold WebSockets or run a tick loop, so the server runs separately: Render free plan now, Fly.io
+later (same Dockerfile). The web client reads the server URL from `VITE_GAME_SERVER_URL`. See `DEPLOY.md`.

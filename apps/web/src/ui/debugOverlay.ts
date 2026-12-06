@@ -15,6 +15,8 @@ export interface DebugInfo {
   viewport: { width: number; height: number };
   /** One-line combat summary (HP, cast/dash, cooldowns, projectiles, recording length). */
   combat?: string;
+  /** Network line (online) or session status (offline). */
+  net?: string;
 }
 
 const f2 = (n: number) => n.toFixed(2);
@@ -61,6 +63,7 @@ export class DebugOverlay {
       `camera check   ${d.cameraCheckPx === null ? '—' : `${d.cameraCheckPx.toExponential(1)} px`}`,
       // Lets bug reports and screenshots name the exact build.
       `combat         ${d.combat ?? '—'}`,
+      `net            ${d.net ?? '—'}`,
       `build          ${__BUILD_SHA__.slice(0, 7)}`,
     ];
     this.panel.textContent = lines.join('\n');

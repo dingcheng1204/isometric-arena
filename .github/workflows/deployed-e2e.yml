@@ -64,6 +64,8 @@ jobs:
       - run: npm run test:e2e
         env:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          # Deployed game server for e2e/multiplayer.spec.ts (skipped when empty). See docs/DEPLOY.md.
+          E2E_GAME_SERVER_URL: ${{ vars.E2E_GAME_SERVER_URL }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

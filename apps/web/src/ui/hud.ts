@@ -14,6 +14,7 @@ export class Hud {
   private readonly hpFill: HTMLDivElement;
   private readonly hpText: HTMLSpanElement;
   private readonly kd: HTMLDivElement;
+  private readonly status: HTMLDivElement;
   private readonly death: HTMLDivElement;
   private readonly slots: Record<'attack' | 'skill' | 'dash', Slot>;
   private lastKey = '';
@@ -50,13 +51,24 @@ export class Hud {
     this.kd.id = 'kd';
     parent.appendChild(this.kd);
 
+    this.status = document.createElement('div');
+    this.status.id = 'net-status';
+    parent.appendChild(this.status);
+
     this.death = document.createElement('div');
     this.death.id = 'death-overlay';
     this.death.hidden = true;
     parent.appendChild(this.death);
   }
 
-  update(p: Fighter, worldTime: number, killerName: string | null): void {
+  /** `p` is null while connecting (nothing to show yet but the status line). */
+  update(p: Fighter | null, worldTime: number, killerName: string | null, statusText: string): void {
+    if (this.status.textContent !== statusText) this.status.textContent = statusText;
+    this.root.hidden = !p;
+    if (!p) {
+      this.death.hidden = true;
+      return;
+    }
     const frac = p.hp / p.maxHp;
     this.hpFill.style.width = `${Math.max(0, frac) * 100}%`;
     this.hpFill.dataset.level = frac > 0.6 ? 'high' : frac > 0.3 ? 'mid' : 'low';

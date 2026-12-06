@@ -1,0 +1,157 @@
+// Client ↔ game-server messages (JSON over WebSocket). Shared so both sides agree on the shapes.
+// The server treats every client message as untrusted: parseClientMessage validates and normalises it.
+// See docs/NETWORK_PROTOCOL.md for the flow.
+
+import { SIM_HZ } from './constants';
+import type { PlayerInput } from './input';
+import type { CombatEvent, CombatWorld, Fighter, Projectile } from './world';
+
+/** Bump when a change makes old clients and servers misunderstand each other. */
+export const PROTOCOL_VERSION = 1;
+
+export const NET = {
+  /** The server simulates at the client's rate, so predicted and authoritative steps match exactly. */
+  simHz: SIM_HZ,
+  /** World snapshots per second sent to each client. */
+  snapshotHz: 20,
+  /** Remote fighters are drawn this far in the past, between two received snapshots (seconds). */
+  interpolationDelay: 0.1,
+  /** A player's queued inputs beyond this are dropped (oldest first) so lag can't pile up (steps). */
+  /** Inputs the server waits to have queued before applying a player's input (absorbs delivery jitter). */
+  inputBufferTicks: 2,
+  /** ~0.27 s of input: absorbs a short network stall without dropping inputs. */
+  maxQueuedInputs: 16,
+  /** Most inputs accepted in one message. */
+  maxInputsPerMessage: 30,
+  /** Largest client message accepted, bytes. */
+  maxMessageBytes: 8 * 1024,
+  maxNameLength: 16,
+  /** A disconnected player keeps their fighter for this long and can resume with their token (seconds). */
+  resumeGraceSeconds: 30,
+  /** Server pings every this many ms; a client silent for 3 intervals is dropped. */
+  heartbeatMs: 5000,
+} as const;
+
+export type ClientMessage =
+  | { t: 'hello'; protocol: number; name: string; resumeToken?: string }
+  | { t: 'input'; inputs: PlayerInput[] }
+  | { t: 'ping'; clientTime: number };
+
+export interface SnapshotMessage {
+  t: 'snapshot';
+  tick: number;
+  /** Server world time after this tick, seconds. */
+  time: number;
+  /** Last input seq the server applied for the receiving player (0 = none yet). */
+  ackSeq: number;
+  fighters: Fighter[];
+  projectiles: Projectile[];
+  /** Events since the previous snapshot. */
+  events: CombatEvent[];
+  /** Display names by fighter id; present when someone joined, left or renamed. */
+  names?: Record<string, string>;
+}
+
+export type ErrorCode = 'protocol' | 'full' | 'bad-message' | 'not-joined';
+
+export type ServerMessage =
+  | {
+      t: 'welcome';
+      protocol: number;
+      playerId: string;
+      roomId: string;
+      resumeToken: string;
+      simHz: number;
+      snapshotHz: number;
+      world: CombatWorld;
+      names: Record<string, string>;
+    }
+  | SnapshotMessage
+  | { t: 'pong'; clientTime: number; serverTime: number }
+  | { t: 'error'; code: ErrorCode; message: string };
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Trims, strips control characters and caps the length; empty → "Player". */
+export function sanitizeName(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw : '';
+  // Drop control characters (C0 and DEL) without a regex.
+  const visible = Array.from(s)
+    .filter((ch) => {
+      const c = ch.codePointAt(0)!;
+      return c >= 0x20 && c !== 0x7f;
+    })
+    .join('');
+  const cleaned = visible.trim().slice(0, NET.maxNameLength);
+  return cleaned || 'Player';
+}
+
+/** Validates one input from the network; null if malformed. Normalises the aim angle to (-π, π]. */
+export function parseInput(v: unknown): PlayerInput | null {
+  if (!isObj(v)) return null;
+  const { seq, aimAngle } = v;
+  if (!Number.isSafeInteger(seq) || (seq as number) < 0) return null;
+  if (!isFiniteNum(aimAngle)) return null;
+  const bools = ['up', 'down', 'left', 'right', 'attack', 'skill', 'dash'] as const;
+  for (const k of bools) if (typeof v[k] !== 'boolean') return null;
+  return {
+    seq: seq as number,
+    aimAngle: Math.atan2(Math.sin(aimAngle), Math.cos(aimAngle)),
+    up: v.up as boolean,
+    down: v.down as boolean,
+    left: v.left as boolean,
+    right: v.right as boolean,
+    attack: v.attack as boolean,
+    skill: v.skill as boolean,
+    dash: v.dash as boolean,
+  };
+}
+
+/** Parses and validates a raw client message. Returns null for anything malformed or oversized. */
+export function parseClientMessage(raw: string): ClientMessage | null {
+  if (raw.length > NET.maxMessageBytes) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isObj(v)) return null;
+  switch (v.t) {
+    case 'hello': {
+      if (!Number.isSafeInteger(v.protocol)) return null;
+      const msg: ClientMessage = { t: 'hello', protocol: v.protocol as number, name: sanitizeName(v.name) };
+      if (typeof v.resumeToken === 'string' && v.resumeToken.length > 0 && v.resumeToken.length <= 64) {
+        msg.resumeToken = v.resumeToken;
+      }
+      return msg;
+    }
+    case 'input': {
+      if (!Array.isArray(v.inputs) || v.inputs.length === 0 || v.inputs.length > NET.maxInputsPerMessage)
+        return null;
+      const inputs: PlayerInput[] = [];
+      for (const item of v.inputs) {
+        const input = parseInput(item);
+        if (!input) return null;
+        inputs.push(input);
+      }
+      return { t: 'input', inputs };
+    }
+    case 'ping':
+      return isFiniteNum(v.clientTime) ? { t: 'ping', clientTime: v.clientTime } : null;
+    default:
+      return null;
+  }
+}
+
+/** Client side: the server is trusted, so only the message kind is checked. */
+export function parseServerMessage(raw: string): ServerMessage | null {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return isObj(v) && typeof v.t === 'string' ? (v as unknown as ServerMessage) : null;
+  } catch {
+    return null;
+  }
+}
