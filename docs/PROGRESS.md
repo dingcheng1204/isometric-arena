@@ -80,7 +80,7 @@ check through pillars; dummies don't fight back (only the turret does); placehol
 - [x] Client: `GameSession` (offline / online), prediction + reconciliation + smoothing, remote
       interpolation, name labels, connection status (with "server waking up" hint)
 - [x] e2e: two browsers on a local game server see each other move; reload resumes; `?offline`
-- [x] Deploy config: `Dockerfile` (one bundled file), `render.yaml` (Render free, now), `fly.toml` (later)
+- [x] Deploy config: `Dockerfile` (one bundled file, built and smoke-tested in CI), `render.yaml` (Render free, now), `fly.toml` (later)
 - [ ] Render service created (owner, one-time) and `VITE_GAME_SERVER_URL` set in Vercel
 - [ ] Two browsers play each other on the deployed site
 

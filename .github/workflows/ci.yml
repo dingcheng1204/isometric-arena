@@ -52,3 +52,21 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  server-image:
+    name: game server image (Docker)
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v7
+      # The image Render (and later Fly.io) builds from the same Dockerfile and .dockerignore.
+      - run: docker build -t arena-server .
+      - name: container starts and answers /healthz
+        run: |
+          docker run -d --name arena -p 8787:8787 arena-server
+          for i in $(seq 1 30); do
+            if curl -fsS localhost:8787/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker logs arena
+          exit 1
