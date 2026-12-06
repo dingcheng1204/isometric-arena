@@ -30,7 +30,21 @@ Also done:
 
 Tests: 41 unit tests (Vitest), 3 browser tests (Playwright).
 
-## Next: Phase 1.5 — Ship pipeline
+## Phase 1.5 — Ship pipeline 🟡 (blocked on Vercel account)
 
-Link the GitHub repo to a Vercel project (preview per PR, production on `main`) and make CI required on
-`main`. Then Phase 2 (combat prototype).
+Notes, decisions and remaining steps: [`dinxnai/ship.md`](dinxnai/ship.md).
+
+- [x] Inventory (`ship-prerequisites`): repo, parts, clean CI build, secrets scan, access
+- [x] Decisions: trunk-based, previews owner-only + CI bypass, merge = production; repo stays private
+      (no branch protection on GitHub Free)
+- [x] `/version.json` + build SHA in the debug panel; CI checks the build is stamped with its commit
+- [x] Playwright can test a deployed URL (`E2E_BASE_URL`, Vercel bypass header); `e2e/deploy.spec.ts`
+- [x] `deployed-e2e.yml`: browser tests on every successful preview/production deployment (production run
+      = post-deploy health check)
+- [x] Dependabot (npm + GitHub Actions)
+- [ ] Vercel project — **blocked**: Vercel team "exceeded fair use limits" (402). Owner action needed.
+- [ ] Bypass secret in GitHub, first preview + production deploy verified, `ship-checklist`
+
+## Next: Phase 2 — Combat prototype
+
+Can start before the Vercel block is resolved; it doesn't depend on deployment.

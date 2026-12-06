@@ -1,0 +1,45 @@
+# Runs the browser tests against a deployed site after the host reports a successful deployment.
+# Vercel's GitHub integration creates GitHub Deployments for previews and production, which fire
+# `deployment_status`. Preview: proves the PR build works on the real host. Production: the post-deploy
+# health check (fails if production isn't serving the merged commit).
+name: Deployed site e2e
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deployed-e2e-${{ github.event.deployment.environment }}-${{ github.event.deployment.sha }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: browser tests on ${{ github.event.deployment.environment }}
+    if: github.event.deployment_status.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          E2E_BASE_URL: ${{ github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
+          EXPECTED_SHA: ${{ github.event.deployment.sha }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: deployed-e2e-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

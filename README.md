@@ -71,8 +71,10 @@ Key ideas (details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)):
 
 ## Deployment
 
-- **Web client → Vercel.** `vercel.json` builds the monorepo and serves `apps/web/dist`. Import the GitHub
-  repo in Vercel; no extra settings are needed.
+- **Web client → Vercel.** `vercel.json` builds the monorepo and serves `apps/web/dist`. Each PR gets a
+  preview, `main` deploys to production, and `.github/workflows/deployed-e2e.yml` runs the browser tests
+  against every successful deployment. Setup, decisions and rollback: [docs/dinxnai/ship.md](docs/dinxnai/ship.md).
+- Every build serves `/version.json` with its commit SHA (also shown in the debug panel).
 - **Game server (from Phase 3)** → a long-running host (Fly.io / Railway / Render), since Vercel can't hold
   WebSocket connections.
 - **Database & auth (Phase 7)** → Neon.

@@ -56,6 +56,8 @@ export class DebugOverlay {
       `aim angle      ${d.aimAngleDeg === null ? '—' : `${f1(d.aimAngleDeg)}°`}`,
       `move dir       ${d.moveDir}   speed ${f2(d.speed)} t/s`,
       `camera check   ${d.cameraCheckPx === null ? '—' : `${d.cameraCheckPx.toExponential(1)} px`}`,
+      // Lets bug reports and screenshots name the exact build.
+      `build          ${__BUILD_SHA__.slice(0, 7)}`,
     ];
     this.panel.textContent = lines.join('\n');
   }
