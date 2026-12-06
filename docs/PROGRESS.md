@@ -1,4 +1,5 @@
 # Progress
+
 <!-- ship-checklist test PR: safe to delete -->
 
 ## Phase 1 — Game foundation ✅ (2026-12-06)
