@@ -6,6 +6,8 @@ e2e
 test-results
 playwright-report
 docs
-apps/web
+# The web app isn't needed, but npm needs its package.json to match the workspace lockfile.
+apps/web/*
+!apps/web/package.json
 **/*.test.ts
 packages/shared/replays
