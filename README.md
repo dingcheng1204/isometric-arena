@@ -5,9 +5,10 @@ mouse, and outplay everyone in a 5-minute match.
 
 **Play it: https://isometric-arena.vercel.app** (deployed from `main`)
 
-**Status: Phases 1–5 done.** Online Free-for-All matches: two or more players start a 5-minute match
-(countdown, clock, scoreboard on Tab, results); the game server decides every hit. Mobile play, classes and
-real pixel art, then accounts come next ([roadmap](docs/ROADMAP.md)).
+**Status: Phases 1–5.5 done.** Online Free-for-All matches on desktop and phones: two or more players start a
+5-minute match (countdown, clock, scoreboard, results); the game server decides every hit. On a phone, turn it
+sideways: left thumb moves, right thumb aims and fires, buttons for Slash and Dash. Classes and real pixel art,
+then accounts come next ([roadmap](docs/ROADMAP.md)).
 
 URL options: `?name=Ding` (your name) · `?room=party` (a private room for you and friends with the same link;
 add `&match=120` for 2-minute matches)

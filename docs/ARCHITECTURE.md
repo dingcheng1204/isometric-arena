@@ -106,4 +106,7 @@ things) and `recording(note)` (replayable input recording). It never exposes liv
   the server's `Room` drives it and sends `match` in snapshots; the client's `NetModel` stops predicting while
   frozen; `ui/matchHud.ts` shows banner, scoreboard, results). Bots in `apps/server/src/bots/` (brain, socket
   client, load-test CLI).
-- **Phase 5.5**: mobile (landscape, touch controls).
+- **Phase 5.5** ✅: phones — `input/TouchControls.ts` (DOM sticks and buttons, pointer events per finger),
+  `input/touchMath.ts` (pure: stick → keys, screen → world aim, aim assist, zoom), `ui/landscape.ts` (rotate
+  prompt, fullscreen + orientation lock). The scene merges keyboard and touch into the same `PlayerInput`, so
+  the simulation and server don't know what device a player uses.

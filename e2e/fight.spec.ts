@@ -47,12 +47,13 @@ test.describe('Phase 4 authoritative combat', () => {
 
     // Both browsers agree, from server state: Bob dead with 0 HP, one death; Alice one kill.
     await expect.poll(async () => (await snap(bob)).player?.alive).toBe(false);
-    const bobView = await snap(bob);
-    expect(bobView.player).toMatchObject({ hp: 0, deaths: 1 });
-    expect(fighter(bobView, aliceId)).toMatchObject({ kills: 1 });
-    const aliceView = await snap(alice);
-    expect(aliceView.player).toMatchObject({ kills: 1, deaths: 0, alive: true });
-    expect(fighter(aliceView, bobId)).toMatchObject({ alive: false, hp: 0, deaths: 1 });
+    expect((await snap(bob)).player).toMatchObject({ hp: 0, deaths: 1 });
+    // Other players are drawn 100 ms in the past (interpolation), so their entries catch up a moment later.
+    await expect.poll(async () => fighter(await snap(bob), aliceId)?.kills).toBe(1);
+    expect((await snap(alice)).player).toMatchObject({ kills: 1, deaths: 0, alive: true });
+    await expect
+      .poll(async () => fighter(await snap(alice), bobId))
+      .toMatchObject({ alive: false, hp: 0, deaths: 1 });
 
     // Kill feed on both screens.
     await expect.poll(async () => (await snap(alice)).killFeed).toContain('You defeated Bob');

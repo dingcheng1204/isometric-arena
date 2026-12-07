@@ -26,6 +26,8 @@ import { FighterView } from '../entities/FighterView';
 import { pickHoverTarget, SPRITE_BOXES, type HoverCandidate } from '../input/hoverTarget';
 import { KeyboardInput, type KeyState } from '../input/KeyboardInput';
 import { PointerTracker } from '../input/PointerTracker';
+import { TouchControls, wantsTouchControls } from '../input/TouchControls';
+import { assistAim, screenDirToWorldAngle } from '../input/touchMath';
 import { diamond, strokePolygon } from '../isometric/isoShapes';
 import { chooseSession } from '../session/chooseSession';
 import type { NetSession } from '../session/NetSession';
@@ -36,6 +38,7 @@ import { createObstacles } from '../systems/obstacleRenderer';
 import { DebugOverlay } from '../../ui/debugOverlay';
 import { Hud } from '../../ui/hud';
 import { KillFeedModel, KillFeedView } from '../../ui/killFeed';
+import { LandscapeGuard } from '../../ui/landscape';
 import { liveRanking, MatchHud } from '../../ui/matchHud';
 
 /** Read-only snapshot for tests and tooling (exposed on window.__arena in main.ts). */
@@ -80,6 +83,8 @@ export interface ArenaSnapshot {
   /** Live ranking of the players in the room, and whether the scoreboard / results are on screen. */
   scoreboard: RankRow[];
   scoreboardVisible: boolean;
+  /** Touch controls shown (phone / tablet), and input blocked because the screen is in portrait. */
+  touch: { enabled: boolean; portraitBlocked: boolean };
   names: Record<string, string>;
   projectiles: number;
   time: number;
@@ -113,6 +118,9 @@ export class ArenaScene extends Phaser.Scene {
   private readonly killFeed = new KillFeedModel();
   private killFeedView!: KillFeedView;
   private matchHud!: MatchHud;
+  /** Phones / tablets only. */
+  private touch: TouchControls | null = null;
+  private landscape: LandscapeGuard | null = null;
   private frame: Frame = { time: 0, fighters: [], projectiles: [], events: [] };
   private debugGeometry = false;
   private cameraPlaced = false;
@@ -146,6 +154,12 @@ export class ArenaScene extends Phaser.Scene {
     this.camera.snapTo(spawnIso.x, spawnIso.y);
     this.stepper = createFixedStepper(SIM_DT);
     this.debug = new DebugOverlay();
+    if (wantsTouchControls()) {
+      this.touch = new TouchControls();
+      this.landscape = new LandscapeGuard();
+      document.body.classList.add('touch');
+      if (!new URLSearchParams(window.location.search).has('debug')) this.debug.hide();
+    }
     this.hud = new Hud();
     this.killFeedView = new KillFeedView();
     this.matchHud = new MatchHud();
@@ -156,26 +170,46 @@ export class ArenaScene extends Phaser.Scene {
       this.pointer.destroy();
       this.session.destroy();
       this.matchHud.destroy();
+      this.touch?.destroy();
+      this.landscape?.destroy();
     });
   }
 
   override update(_time: number, deltaMs: number): void {
-    const keys = this.keyboard.read();
     const me = this.session.me();
     const playerId = this.session.playerId();
+    // Phones in portrait: show the rotate prompt and ignore every input.
+    this.landscape?.update();
+    const blocked = this.landscape?.blocked ?? false;
+    if (blocked) this.touch?.release();
+    const kb = this.keyboard.read();
+    const touch = this.touch?.read() ?? null;
+    const keys: KeyState = {
+      up: !blocked && (kb.up || !!touch?.keys.up),
+      down: !blocked && (kb.down || !!touch?.keys.down),
+      left: !blocked && (kb.left || !!touch?.keys.left),
+      right: !blocked && (kb.right || !!touch?.keys.right),
+      skill: !blocked && (kb.skill || !!touch?.skill),
+      dash: !blocked && (kb.dash || !!touch?.dash),
+    };
 
-    // Aim used by the simulation: the fighter under the cursor (its feet) or else the ground point under the
-    // mouse, with the camera as it is now, measured from the player's simulated position.
-    const aimTarget = this.aimPoint(playerId);
+    // Aim used by the simulation. Touch: the aim stick's direction (with aim assist), firing while pushed.
+    // Mouse: the fighter under the cursor (its feet) or else the ground point under the mouse, with the camera
+    // as it is now, measured from the player's simulated position.
+    const touchAim = !blocked && touch?.aim && me ? this.touchAimAngle(me, touch.aim, playerId) : null;
+    const aimTarget = touchAim === null ? this.aimPoint(playerId) : null;
     let simAim = this.aimAngle ?? 0;
-    if (aimTarget && me) {
+    if (touchAim !== null) simAim = touchAim;
+    else if (aimTarget && me) {
       const dx = aimTarget.x - me.x;
       const dy = aimTarget.y - me.y;
       if (Math.hypot(dx, dy) > 1e-6) simAim = angleOf(dx, dy);
     }
+    const attack =
+      !blocked && (touchAim !== null ? !!touch?.firing : aimTarget !== null && this.pointer.primaryDown);
 
     const alpha = this.stepper.advance(deltaMs / 1000, (dt) => {
-      this.session.step(this.buildInput(keys, simAim, aimTarget !== null), dt);
+      this.session.step(this.buildInput(keys, simAim, attack), dt);
     });
 
     this.frame = this.session.frame(performance.now() / 1000, alpha, deltaMs / 1000);
@@ -198,8 +232,11 @@ export class ArenaScene extends Phaser.Scene {
     // Displayed aim is recomputed after this frame's camera move, so the aim line and hovered tile stay
     // exactly under the cursor while the camera scrolls (see docs/ARCHITECTURE.md).
     this.mouseWorld = this.camera.pointerWorld(this.pointer);
-    const shownAim = this.aimPoint(playerId);
-    if (shownAim && myView) {
+    const shownAim = touchAim === null ? this.aimPoint(playerId) : null;
+    if (touchAim !== null) {
+      this.aimAngle = touchAim;
+      this.hoverTargetId = null;
+    } else if (shownAim && myView) {
       const dx = shownAim.x - myView.renderPos.x;
       const dy = shownAim.y - myView.renderPos.y;
       this.aimAngle = Math.hypot(dx, dy) > 1e-6 ? angleOf(dx, dy) : this.aimAngle;
@@ -235,6 +272,10 @@ export class ArenaScene extends Phaser.Scene {
     this.effects.draw(this.frame.time, (id) => this.views.get(id)?.renderPos);
     this.drawAimOverlay(playerId, me?.alive ?? false);
 
+    if (this.touch) {
+      this.matchHud.setScoreboardHeld(touch?.scores ?? false);
+      if (me) this.touch.setCooldowns(me.skillReadyAt - this.frame.time, me.dashReadyAt - this.frame.time);
+    }
     this.hud.update(me, this.frame.time, this.killerName(names), this.session.statusText());
     this.updateDebug(keys, playerId);
   }
@@ -291,6 +332,7 @@ export class ArenaScene extends Phaser.Scene {
         this.session.names(),
       ),
       scoreboardVisible: this.matchHud.scoreboardVisible,
+      touch: { enabled: this.touch !== null, portraitBlocked: this.landscape?.blocked ?? false },
       names: { ...this.session.names() },
       projectiles: this.frame.projectiles.length,
       time: this.frame.time,
@@ -381,7 +423,22 @@ export class ArenaScene extends Phaser.Scene {
     return this.camera.pointerWorld(this.pointer);
   }
 
-  private buildInput(keys: KeyState, aimAngle: number, hasAim: boolean): PlayerInput {
+  /** World aim from the touch aim stick, snapped onto a drawn enemy within the assist cone. */
+  private touchAimAngle(
+    me: { x: number; y: number },
+    stick: { dx: number; dy: number },
+    playerId: string,
+  ): number {
+    const enemies: Array<{ x: number; y: number }> = [];
+    for (const { f } of this.frame.fighters) {
+      if (f.id === playerId || !f.alive || f.away) continue;
+      const v = this.views.get(f.id);
+      if (v) enemies.push(v.renderPos);
+    }
+    return assistAim(me, screenDirToWorldAngle(stick.dx, stick.dy), enemies);
+  }
+
+  private buildInput(keys: KeyState, aimAngle: number, attack: boolean): PlayerInput {
     this.seq += 1;
     return {
       seq: this.seq,
@@ -390,7 +447,7 @@ export class ArenaScene extends Phaser.Scene {
       left: keys.left,
       right: keys.right,
       aimAngle,
-      attack: hasAim && this.pointer.primaryDown,
+      attack,
       skill: keys.skill,
       dash: keys.dash,
     };
