@@ -86,6 +86,39 @@ async function aimStickAt(
   }
 }
 
+/**
+ * Steers the phone's player to a world point with the move stick (left half), re-aiming the thumb every
+ * 100 ms like walkTo does with WASD. Screen direction of a world step (dx, dy): (dx − dy, (dx + dy) / 2).
+ */
+async function stickWalkTo(
+  page: Page,
+  f: Fingers,
+  x: number,
+  y: number,
+  tolerance = 0.5,
+  timeoutMs = 20_000,
+) {
+  const [ox, oy] = [150, 250];
+  await f.down(1, ox, oy);
+  const deadline = Date.now() + timeoutMs;
+  try {
+    for (;;) {
+      const me = (await phoneSnap(page)).player!;
+      const dx = x - me.x;
+      const dy = y - me.y;
+      if (Math.hypot(dx, dy) < tolerance) return;
+      if (Date.now() > deadline) throw new Error(`stickWalkTo(${x}, ${y}) stuck at (${me.x}, ${me.y})`);
+      const sx = dx - dy;
+      const sy = (dx + dy) / 2;
+      const len = Math.hypot(sx, sy) || 1;
+      await f.move(1, ox + (sx / len) * 50, oy + (sy / len) * 50);
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    await f.up(1);
+  }
+}
+
 test.describe('Phase 5.5 mobile', () => {
   test('portrait asks to rotate; landscape shows touch controls that move, aim, fire and slash', async ({
     browser,
@@ -159,12 +192,9 @@ test.describe('Phase 5.5 mobile', () => {
     await waitForPlay(desktop);
 
     const f = await fingers(phone);
-    // The phone moves with the stick.
-    const start = (await phoneSnap(phone)).player!;
-    await f.drag(1, 150, 250, 0, 50);
-    await phone.waitForTimeout(400);
-    await f.up(1);
-    await expect.poll(async () => (await phoneSnap(phone)).player!.x - start.x).toBeGreaterThan(0.3);
+    // The phone walks with the stick into the open lane between the top spawns (a clear line of fire: a
+    // fixed-length push could end behind the wall at (8, 6) on a slow connection).
+    await stickWalkTo(phone, f, 4.5, 4.6);
 
     // The desktop player walks into range; the phone takes him down with the aim stick.
     const phoneId = (await phoneSnap(phone)).playerId;
