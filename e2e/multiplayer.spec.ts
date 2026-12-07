@@ -9,6 +9,7 @@ import {
   serverUrl,
   snap,
   waitForPlay,
+  gotoGame,
 } from './online';
 
 // Phase 3: two browsers on the same game server see each other (helpers and server setup: online.ts).
@@ -96,7 +97,7 @@ test.describe('Phase 3 multiplayer', () => {
   });
 
   test('?offline ignores the server and runs the training ground', async ({ page }) => {
-    await page.goto(`/?offline&server=${encodeURIComponent(serverUrl)}`);
+    await gotoGame(page, `/?offline&server=${encodeURIComponent(serverUrl)}`);
     await expect.poll(async () => (await snap(page)).mode).toBe('offline');
   });
 });

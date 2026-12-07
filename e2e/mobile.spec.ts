@@ -12,6 +12,7 @@ import {
   waitForPlay,
   walkTo,
   type OnlineSnap,
+  gotoGame,
 } from './online';
 import { fingers, phoneContext, rotate, type Fingers } from './touch';
 
@@ -125,7 +126,7 @@ test.describe('Phase 5.5 mobile', () => {
   }) => {
     const context = await phoneContext(browser, false);
     const page = await context.newPage();
-    await page.goto('/?offline');
+    await gotoGame(page, '/?offline');
     await expect
       .poll(async () => (await phoneSnap(page)).touch)
       .toEqual({ enabled: true, portraitBlocked: true });
@@ -185,7 +186,7 @@ test.describe('Phase 5.5 mobile', () => {
 
     const context = await phoneContext(browser, true);
     const phone = await context.newPage();
-    await phone.goto(`/?server=${encodeURIComponent(serverUrl)}&name=Phone&room=${room}&match=60`);
+    await gotoGame(phone, `/?server=${encodeURIComponent(serverUrl)}&name=Phone&room=${room}&match=60`);
     await expect.poll(async () => (await phoneSnap(phone)).status, { timeout: joinTimeout }).toBe('online');
     const desktop = await joinAs(browser, 'Desk', room);
     await waitForPlay(phone);

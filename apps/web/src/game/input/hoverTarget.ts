@@ -11,7 +11,8 @@ export interface SpriteBox {
 }
 
 export const SPRITE_BOXES: Record<'player' | 'dummy' | 'turret', SpriteBox> = {
-  player: { halfWidth: 13, top: -44, bottom: 6 },
+  // 40×52 class sprites, feet 4 px above the bottom; the helmet crest / hat reaches ~50 px up.
+  player: { halfWidth: 14, top: -50, bottom: 6 },
   dummy: { halfWidth: 14, top: -46, bottom: 6 },
   turret: { halfWidth: 18, top: -56, bottom: 8 },
 };

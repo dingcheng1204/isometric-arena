@@ -41,8 +41,10 @@ import { chooseSession } from '../session/chooseSession';
 import type { NetSession } from '../session/NetSession';
 import type { Frame, GameSession } from '../session/types';
 import { CombatEffects, ProjectileLayer } from '../systems/combatRenderer';
-import { createGround, type GroundLayers } from '../systems/groundRenderer';
-import { createObstacles } from '../systems/obstacleRenderer';
+import { createGround, TILES_TEXTURE_KEY, type GroundLayers } from '../systems/groundRenderer';
+import { FLOOR_TILE } from '../systems/floorTiles';
+import { createCharacterAnims, preloadCharacterArt } from '../entities/characterArt';
+import { createObstacles, OBSTACLE_CELL, OBSTACLES_TEXTURE_KEY } from '../systems/obstacleRenderer';
 import { DebugOverlay } from '../../ui/debugOverlay';
 import { Hud } from '../../ui/hud';
 import { KillFeedModel, KillFeedView } from '../../ui/killFeed';
@@ -87,6 +89,8 @@ export interface ArenaSnapshot {
     classId: string;
     /** Hidden from this viewer (an enemy in stealth). */
     hidden: boolean;
+    /** Sprite animation playing (players), e.g. "char-knight-front-walk". */
+    animation: string;
   }>;
   /** Class picker on screen. */
   classPickerOpen: boolean;
@@ -176,7 +180,21 @@ export class ArenaScene extends Phaser.Scene {
     super('arena');
   }
 
+  /** Pixel art: character sheets and the map's tiles and obstacles (tools/art/). */
+  preload(): void {
+    preloadCharacterArt(this);
+    this.load.spritesheet(TILES_TEXTURE_KEY, 'assets/world/tiles.png', {
+      frameWidth: FLOOR_TILE.width,
+      frameHeight: FLOOR_TILE.height,
+    });
+    this.load.spritesheet(OBSTACLES_TEXTURE_KEY, 'assets/world/obstacles.png', {
+      frameWidth: OBSTACLE_CELL.width,
+      frameHeight: OBSTACLE_CELL.height,
+    });
+  }
+
   create(): void {
+    createCharacterAnims(this);
     this.map = createArenaMap();
     this.ground = createGround(this, this.map);
     createObstacles(this, this.map);
@@ -310,10 +328,6 @@ export class ArenaScene extends Phaser.Scene {
       const dy = shownAim.y - myView.renderPos.y;
       this.aimAngle = Math.hypot(dx, dy) > 1e-6 ? angleOf(dx, dy) : this.aimAngle;
     }
-    if (this.aimAngle !== null && myView) {
-      // Screen-x component of the world aim direction decides which way the placeholder faces.
-      myView.setAimScreenDx(Math.cos(this.aimAngle) - Math.sin(this.aimAngle));
-    }
 
     this.countEvents(this.frame.events, playerId);
     const now = performance.now() / 1000;
@@ -339,6 +353,7 @@ export class ArenaScene extends Phaser.Scene {
       playerId,
     );
     this.effects.draw(this.frame.time, (id) => this.views.get(id)?.renderPos);
+    this.startAttackAnims(this.frame.events);
     this.drawAimOverlay(playerId, me?.alive ?? false);
 
     if (this.touch) {
@@ -405,6 +420,7 @@ export class ArenaScene extends Phaser.Scene {
         away: f.away === true,
         classId: f.classId,
         hidden: this.views.get(f.id)?.hidden ?? false,
+        animation: this.views.get(f.id)?.animation ?? '',
       })),
       classPickerOpen: this.picker.isOpen,
       killFeed: this.killFeed.visible(performance.now() / 1000).map((l) => l.text),
@@ -557,6 +573,22 @@ export class ArenaScene extends Phaser.Scene {
       if (v && !v.hidden) enemies.push(v.renderPos);
     }
     return assistAim(me, screenDirToWorldAngle(stick.dx, stick.dy), enemies);
+  }
+
+  /** Attack swings: a shot, a melee / skill strike or a wind-up by that fighter. */
+  private startAttackAnims(events: CombatEvent[]): void {
+    for (const e of events) {
+      const id =
+        e.type === 'attack' || e.type === 'cast'
+          ? e.fighterId
+          : e.type === 'slash' &&
+              e.skill !== 'rogue.bladeStorm' &&
+              !e.skill?.endsWith('.rain') &&
+              e.skill !== 'mage.meteor'
+            ? e.fighterId
+            : null;
+      if (id) this.views.get(id)?.playAttack(this.frame.time);
+    }
   }
 
   /** Stealthed fighters: see-through to themselves, invisible to everyone else. */
