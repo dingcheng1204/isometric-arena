@@ -92,6 +92,7 @@ test.describe('Phase 6b classes (training)', () => {
 
     // Keys 1–4 pick too.
     await page.keyboard.press('c');
+    await expect(page.locator('#class-picker')).toBeVisible();
     await page.keyboard.press('4');
     await expect.poll(async () => (await snap(page)).player?.classId).toBe('rogue');
 

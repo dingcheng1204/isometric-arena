@@ -206,8 +206,10 @@ export class ArenaScene extends Phaser.Scene {
 
     this.setDebugGeometry(false);
     this.input.keyboard?.on('keydown-G', () => this.setDebugGeometry(!this.debugGeometry));
-    this.picker = new ClassPicker((c) => this.pickClass(c));
-    this.input.keyboard?.on('keydown-C', () => this.togglePicker());
+    this.picker = new ClassPicker(
+      (c) => this.pickClass(c),
+      () => this.togglePicker(),
+    );
     if (shouldOfferPicker(window.location.search)) this.togglePicker();
     this.sfx = new Sfx();
     this.muteBadge = document.createElement('div');

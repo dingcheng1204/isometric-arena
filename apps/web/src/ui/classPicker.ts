@@ -14,6 +14,8 @@ export class ClassPicker {
 
   constructor(
     private readonly onPick: (c: ClassId) => void,
+    /** C pressed: the scene opens (or closes) the picker with the right note. */
+    onToggleKey: () => void,
     parent: HTMLElement = document.body,
   ) {
     this.root = document.createElement('div');
@@ -46,7 +48,13 @@ export class ClassPicker {
     this.root.addEventListener('click', (e) => {
       if (e.target === this.root) this.close();
     });
+    // A plain DOM listener, not a Phaser key event: Phaser delivers those on its next frame, and a key
+    // pressed right after C (1–4) would arrive before the picker is open.
     this.onKey = (e: KeyboardEvent) => {
+      if ((e.key === 'c' || e.key === 'C') && !e.repeat) {
+        onToggleKey();
+        return;
+      }
       if (this.root.hidden) return;
       const n = Number(e.key);
       if (Number.isInteger(n) && n >= 1 && n <= CLASS_IDS.length) this.pick(CLASS_IDS[n - 1]!);
