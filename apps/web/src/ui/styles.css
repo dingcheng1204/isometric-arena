@@ -185,7 +185,7 @@ body {
 
 #kill-feed {
   position: fixed;
-  top: 10px;
+  top: 44px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -206,4 +206,90 @@ body {
 #kill-feed .line.mine {
   background: rgba(120, 40, 40, 0.75);
   font-weight: bold;
+}
+
+#match-banner {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 14px;
+  background: rgba(10, 12, 18, 0.7);
+  border-radius: 6px;
+  font-size: 16px;
+  font-weight: bold;
+  pointer-events: none;
+  z-index: 11;
+}
+
+#match-banner.waiting {
+  font-size: 13px;
+  font-weight: normal;
+}
+
+#match-banner.countdown {
+  /* Above the player (who is at the centre of the screen), below the top bar. */
+  top: 14%;
+  font-size: 72px;
+  padding: 8px 28px;
+}
+
+#match-banner.urgent {
+  color: #ff6b6b;
+}
+
+#match-banner[hidden],
+#scoreboard[hidden] {
+  display: none;
+}
+
+#scoreboard {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 320px;
+  padding: 12px 18px;
+  background: rgba(10, 12, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+#scoreboard h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  text-align: center;
+}
+
+#scoreboard table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+#scoreboard td {
+  padding: 3px 8px;
+  text-align: right;
+}
+
+#scoreboard td:nth-child(2) {
+  text-align: left;
+}
+
+#scoreboard thead td {
+  opacity: 0.6;
+}
+
+#scoreboard tr.me {
+  background: rgba(120, 40, 40, 0.6);
+  font-weight: bold;
+}
+
+#scoreboard .footer {
+  margin-top: 8px;
+  font-size: 12px;
+  opacity: 0.7;
+  text-align: center;
 }

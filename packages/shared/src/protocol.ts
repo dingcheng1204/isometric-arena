@@ -2,8 +2,9 @@
 // The server treats every client message as untrusted: parseClientMessage validates and normalises it.
 // See docs/NETWORK_PROTOCOL.md for the flow.
 
-import { SIM_HZ } from './constants';
+import { MATCH, SIM_HZ } from './constants';
 import type { PlayerInput } from './input';
+import type { MatchState } from './match';
 import type { CombatEvent, CombatWorld, Fighter, Projectile } from './world';
 
 /** Bump when a change makes old clients and servers misunderstand each other. */
@@ -13,7 +14,14 @@ export const PROTOCOL_VERSION = 1;
  * Server behaviours added after protocol v1 shipped, listed on /healthz. Deployed-site tests use it to tell
  * whether the live server already runs the code they test (it deploys after merge; web previews don't wait).
  */
-export const SERVER_FEATURES = ['private-rooms', 'away-players', 'fair-respawn', 'resume-fresh-seq'] as const;
+export const SERVER_FEATURES = [
+  'private-rooms',
+  'away-players',
+  'fair-respawn',
+  'resume-fresh-seq',
+  'matches',
+  'custom-match-length',
+] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 
 export const NET = {
@@ -42,8 +50,11 @@ export const NET = {
 } as const;
 
 export type ClientMessage =
-  /** `room`: join (or open) the private room with this name instead of a public one. */
-  | { t: 'hello'; protocol: number; name: string; resumeToken?: string; room?: string }
+  /**
+   * `room`: join (or open) the private room with this name instead of a public one. `matchSeconds`: match
+   * length for a private room this hello opens (MATCH.minCustomSeconds–maxCustomSeconds; ignored otherwise).
+   */
+  | { t: 'hello'; protocol: number; name: string; resumeToken?: string; room?: string; matchSeconds?: number }
   | { t: 'input'; inputs: PlayerInput[] }
   | { t: 'ping'; clientTime: number };
 
@@ -60,6 +71,8 @@ export interface SnapshotMessage {
   events: CombatEvent[];
   /** Display names by fighter id; present when someone joined, left or renamed. */
   names?: Record<string, string>;
+  /** The room's match (Phase 5 servers; absent from older ones, which clients treat as free play). */
+  match?: MatchState;
 }
 
 export type ErrorCode = 'protocol' | 'full' | 'bad-message' | 'not-joined';
@@ -75,6 +88,7 @@ export type ServerMessage =
       snapshotHz: number;
       world: CombatWorld;
       names: Record<string, string>;
+      match?: MatchState;
     }
   | SnapshotMessage
   | { t: 'pong'; clientTime: number; serverTime: number }
@@ -151,6 +165,18 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       if (v.room !== undefined) {
         if (typeof v.room !== 'string' || !ROOM_NAME.test(v.room)) return null;
         msg.room = v.room;
+      }
+      if (v.matchSeconds !== undefined) {
+        const n = v.matchSeconds;
+        if (
+          typeof n !== 'number' ||
+          !Number.isInteger(n) ||
+          n < MATCH.minCustomSeconds ||
+          n > MATCH.maxCustomSeconds
+        ) {
+          return null;
+        }
+        msg.matchSeconds = n;
       }
       return msg;
     }

@@ -39,6 +39,18 @@ start on the next connection (no one-minute wait), Tokyo region. Steps: `fly lau
 --no-deploy`, `fly deploy`, point `VITE_GAME_SERVER_URL` at `wss://isometric-arena-server.fly.dev/play`,
 then suspend the Render service.
 
+## Load test
+
+Bots play real matches over WebSockets and check that every room's results match the events:
+
+```sh
+npm run bots -w @arena/server -- --url ws://localhost:8787/play --rooms 8 --match 30
+npm run bots -w @arena/server -- --url wss://isometric-arena-server-2oog.onrender.com/play \
+  --origin https://isometric-arena.vercel.app --rooms 1 --match 30
+```
+
+It prints each room's ranking and the server's tick time (avg / worst, from `/healthz`) while they played.
+
 ## Local
 
 ```sh

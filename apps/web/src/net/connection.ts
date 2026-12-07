@@ -37,6 +37,8 @@ export class Connection {
     private readonly handlers: ConnectionHandlers,
     /** Private room to join (?room=), or undefined for public play. */
     private readonly room?: string,
+    /** Match length for the private room, if this page opens it (?match=). */
+    private readonly matchSeconds?: number,
   ) {
     this.open();
   }
@@ -72,6 +74,7 @@ export class Connection {
         name: this.name,
         ...(resumeToken ? { resumeToken } : {}),
         ...(this.room ? { room: this.room } : {}),
+        ...(this.room && this.matchSeconds ? { matchSeconds: this.matchSeconds } : {}),
       });
       this.pingTimer = setInterval(() => this.send({ t: 'ping', clientTime: performance.now() }), PING_MS);
     });

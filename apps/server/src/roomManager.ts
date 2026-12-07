@@ -2,7 +2,7 @@
 // Public play: the first public room with a free slot, else a new one (r1, r2, …).
 // Private play (?room=name): the room with that name, opened on first use; nobody else lands there.
 
-import { createArenaMap, type ArenaMap } from '@arena/shared';
+import { createArenaMap, DEFAULT_MATCH_TIMINGS, type ArenaMap, type MatchTimings } from '@arena/shared';
 import { Room, type ClientLink, type PlayerSlot } from './room';
 
 export interface Placement {
@@ -23,19 +23,30 @@ export class RoomManager {
   private readonly map: ArenaMap = createArenaMap();
   private roomNumber = 1;
 
-  constructor(private readonly newToken: () => string) {}
+  private readonly timings: MatchTimings;
+
+  /** `timings` overrides the default match phase lengths for every room (tests, local e2e). */
+  constructor(
+    private readonly newToken: () => string,
+    timings: Partial<MatchTimings> = {},
+  ) {
+    this.timings = { ...DEFAULT_MATCH_TIMINGS, ...timings };
+  }
 
   /** Every room, public and private. */
   get rooms(): ReadonlyMap<string, Room> {
     return new Map([...this.publicRooms, ...[...this.namedRooms].map(([n, r]) => [`@${n}`, r] as const)]);
   }
 
-  /** Joins a public room, or the private room `roomName`. Throws RoomFullError if that room is full. */
-  join(name: string, link: ClientLink, roomName?: string): Placement {
+  /**
+   * Joins a public room, or the private room `roomName` (opening it with a `matchSeconds`-long match if
+   * given). Throws RoomFullError if that room is full.
+   */
+  join(name: string, link: ClientLink, roomName?: string, matchSeconds?: number): Placement {
     if (roomName !== undefined) {
       let room = this.namedRooms.get(roomName);
       if (!room) {
-        room = this.newRoom(roomName);
+        room = this.newRoom(roomName, matchSeconds);
         this.namedRooms.set(roomName, room);
       }
       if (room.isFull) throw new RoomFullError(roomName);
@@ -64,6 +75,10 @@ export class RoomManager {
     }
   }
 
+  get roomCount(): number {
+    return this.publicRooms.size + this.namedRooms.size;
+  }
+
   get playerCount(): number {
     let n = 0;
     for (const r of this.allRooms()) n += r.playerCount;
@@ -74,7 +89,8 @@ export class RoomManager {
     return [...this.publicRooms.values(), ...this.namedRooms.values()];
   }
 
-  private newRoom(id: string): Room {
-    return new Room(id, this.map, { withDummies: true, newToken: this.newToken });
+  private newRoom(id: string, matchSeconds?: number): Room {
+    const timings = matchSeconds ? { ...this.timings, playing: matchSeconds } : this.timings;
+    return new Room(id, this.map, { withDummies: true, newToken: this.newToken, timings });
   }
 }

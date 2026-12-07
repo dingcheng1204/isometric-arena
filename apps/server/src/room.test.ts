@@ -224,21 +224,145 @@ describe('Room', () => {
 
   it('removes a leaving player and their projectiles, and fills up to MAX_PLAYERS', () => {
     const room = newRoom();
-    const slots = Array.from({ length: MAX_PLAYERS }, (_, i) => room.join(`P${i}`, new FakeLink()));
-    expect(room.isFull).toBe(true);
-    expect(() => room.join('late', new FakeLink())).toThrow(/full/);
-    room.receiveInputs(slots[0]!.playerId, [
+    // P0 fires while alone (free practice; once others are in, the match countdown freezes everyone).
+    const first = room.join('P0', new FakeLink());
+    room.receiveInputs(first.playerId, [
       { ...NO_INPUT, seq: 1, attack: true },
       { ...NO_INPUT, seq: 2 },
     ]);
     room.tick(DT, 0);
     expect(room.world.projectiles.length).toBe(1);
-    room.leave(slots[0]!.playerId);
+    for (let i = 1; i < MAX_PLAYERS; i++) room.join(`P${i}`, new FakeLink());
+    expect(room.isFull).toBe(true);
+    expect(() => room.join('late', new FakeLink())).toThrow(/full/);
+    room.leave(first.playerId);
     expect(room.world.projectiles.length).toBe(0);
     expect(room.isFull).toBe(false);
     // The freed spawn is reused.
     const again = room.join('new', new FakeLink());
     const f = findFighter(room.world, again.playerId)!;
     expect([f.x, f.y]).toEqual([map.spawns[0]!.x, map.spawns[0]!.y]);
+  });
+});
+
+describe('Room matches (Phase 5)', () => {
+  const timings = { countdown: 1, playing: 4, results: 2 };
+  function matchRoom() {
+    let n = 0;
+    return new Room('m1', map, { withDummies: false, newToken: () => `t${++n}`, timings });
+  }
+  /** Ticks until `time` (world seconds), keeping every connected player's queue fed with idle inputs. */
+  function runUntil(room: Room, time: number, seq: { n: number }) {
+    while (room.world.time < time - 1e-9) {
+      for (const s of room.players()) {
+        if (s.link && s.queue.length < 3) room.receiveInputs(s.playerId, [{ ...NO_INPUT, seq: ++seq.n }]);
+      }
+      room.tick(DT, room.world.time);
+    }
+  }
+
+  it('one player waits (free practice); a second starts the countdown; then play, results and the next countdown', () => {
+    const room = matchRoom();
+    const a = new FakeLink();
+    room.join('Ann', a);
+    const seq = { n: 0 };
+    runUntil(room, 0.5, seq);
+    expect(room.match.phase).toBe('waiting');
+    room.join('Bob', new FakeLink());
+    runUntil(room, 0.6, seq);
+    expect(room.match).toMatchObject({ phase: 'countdown', number: 0 });
+    runUntil(room, 1.7, seq);
+    expect(room.match).toMatchObject({ phase: 'playing', number: 1 });
+    runUntil(room, 5.7, seq);
+    expect(room.match.phase).toBe('results');
+    expect(room.match.results?.map((r) => r.name).sort()).toEqual(['Ann', 'Bob']);
+    runUntil(room, 7.7, seq);
+    expect(room.match).toMatchObject({ phase: 'countdown', results: null });
+    // Every snapshot and the welcome carry the match state.
+    expect(a.sent[0]).toMatchObject({ t: 'welcome', match: { phase: 'waiting' } });
+    expect(a.snapshots().at(-1)!.match?.phase).toBe('countdown');
+  });
+
+  it('inputs are consumed and acked but have no effect during the countdown and results', () => {
+    const room = matchRoom();
+    const sa = room.join('Ann', new FakeLink());
+    room.join('Bob', new FakeLink());
+    room.tick(DT, 0); // → countdown
+    expect(room.match.phase).toBe('countdown');
+    expect(room.world.projectiles).toEqual([]);
+    const start = { ...findFighter(room.world, sa.playerId)! };
+    room.receiveInputs(sa.playerId, [
+      right(1),
+      right(2),
+      right(3),
+      { ...NO_INPUT, seq: 4, attack: true, aimAngle: 0 },
+    ]);
+    for (let i = 0; i < 6; i++) room.tick(DT, 0);
+    expect(sa.ackSeq).toBe(4);
+    expect(findFighter(room.world, sa.playerId)).toMatchObject({ x: start.x, y: start.y });
+    expect(room.world.projectiles).toEqual([]);
+  });
+
+  it('the match start resets K/D from free practice and puts players on their spawns', () => {
+    const room = matchRoom();
+    const sa = room.join('Ann', new FakeLink());
+    const f = findFighter(room.world, sa.playerId)!;
+    f.kills = 7;
+    f.x = 12.3;
+    room.join('Bob', new FakeLink());
+    runUntil(room, 1.1, { n: 0 });
+    expect(room.match.phase).toBe('playing');
+    expect(findFighter(room.world, sa.playerId)).toMatchObject({
+      kills: 0,
+      x: map.spawns[0]!.x,
+      y: map.spawns[0]!.y,
+    });
+  });
+
+  it('results rank everyone still in the room (away players too) from the match’s kills and deaths', () => {
+    const room = matchRoom();
+    const sa = room.join('Ann', new FakeLink());
+    const bLink = new FakeLink();
+    const sb = room.join('Bob', bLink);
+    room.join('Cat', new FakeLink());
+    runUntil(room, 1.1, { n: 0 });
+    Object.assign(findFighter(room.world, sb.playerId)!, { kills: 2, deaths: 1, damageDealt: 40 });
+    Object.assign(findFighter(room.world, sa.playerId)!, { kills: 1, deaths: 2, damageDealt: 30 });
+    room.detach(sb.playerId, bLink, 2);
+    runUntil(room, 5.1, { n: 100 });
+    expect(room.match.results).toEqual([
+      { playerId: sb.playerId, name: 'Bob', kills: 2, deaths: 1, damage: 40, rank: 1 },
+      { playerId: sa.playerId, name: 'Ann', kills: 1, deaths: 2, damage: 30, rank: 2 },
+      { playerId: 'p3', name: 'Cat', kills: 0, deaths: 0, damage: 0, rank: 3 },
+    ]);
+  });
+
+  it('training dummies are there only while waiting, so nobody can farm them for match kills', () => {
+    let n = 0;
+    const room = new Room('m2', map, { withDummies: true, newToken: () => `t${++n}`, timings });
+    const dummies = () => room.world.fighters.filter((f) => f.kind === 'dummy').length;
+    room.join('Ann', new FakeLink());
+    expect(dummies()).toBe(2);
+    const bLink = new FakeLink();
+    const sb = room.join('Bob', bLink);
+    room.tick(DT, 0);
+    expect(room.match.phase).toBe('countdown');
+    expect(dummies()).toBe(0);
+    room.detach(sb.playerId, bLink, 0); // countdown cancelled → back to free practice
+    room.tick(DT, 0);
+    expect(room.match.phase).toBe('waiting');
+    expect(dummies()).toBe(2);
+  });
+
+  it('a countdown is cancelled when a player disconnects, and away players do not start one', () => {
+    const room = matchRoom();
+    room.join('Ann', new FakeLink());
+    const bLink = new FakeLink();
+    const sb = room.join('Bob', bLink);
+    room.tick(DT, 0);
+    expect(room.match.phase).toBe('countdown');
+    room.detach(sb.playerId, bLink, 0);
+    room.tick(DT, 0);
+    expect(room.match.phase).toBe('waiting');
   });
 });

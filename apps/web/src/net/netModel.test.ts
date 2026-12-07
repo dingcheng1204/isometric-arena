@@ -36,7 +36,9 @@ function simulate(opts: {
   jitter?: (tick: number) => number;
   input: (seq: number) => PlayerInput;
   remoteWalks?: boolean;
-}): Sim {
+  /** Server ticks during which the match freezes actions (countdown/results); told to the client in snapshots. */
+  frozen?: (serverTick: number) => boolean;
+}): Sim & { selfXs: number[] } {
   const world = createWorld([
     { id: 'p1', kind: 'player', x: 3.5, y: 3.5 },
     { id: 'p2', kind: 'player', x: 3.5, y: 20.5 },
@@ -61,6 +63,7 @@ function simulate(opts: {
   let events: CombatEvent[] = [];
   const corrections: number[] = [];
   const remoteXs: number[] = [];
+  const selfXs: number[] = [];
 
   for (let tick = 1; tick <= opts.ticks; tick++) {
     const now = tick * DT;
@@ -78,7 +81,8 @@ function simulate(opts: {
       last = next;
       ack = next.seq;
     }
-    stepWorld(world, { p1: last, p2: { ...NO_INPUT, right: !!opts.remoteWalks } }, DT, map);
+    const frozen = opts.frozen?.(tick) ?? false;
+    stepWorld(world, { p1: frozen ? null : last, p2: { ...NO_INPUT, right: !!opts.remoteWalks } }, DT, map);
     events.push(...world.events);
     if (tick % SNAP_EVERY === 0) {
       toClient.push({
@@ -91,6 +95,16 @@ function simulate(opts: {
           fighters: cloneWorld(world).fighters,
           projectiles: cloneWorld(world).projectiles,
           events,
+          ...(opts.frozen
+            ? {
+                match: {
+                  phase: opts.frozen(tick + 1) ? ('countdown' as const) : ('playing' as const),
+                  phaseEndsAt: -1,
+                  number: 1,
+                  results: null,
+                },
+              }
+            : {}),
         },
       });
       events = [];
@@ -103,8 +117,9 @@ function simulate(opts: {
     toClient.splice(0, toClient.length, ...toClient.filter((x) => x.at > tick));
     const frame = model.frame(now, 1, DT);
     remoteXs.push(frame.fighters.find((f) => f.f.id === 'p2')!.x);
+    selfXs.push(model.self.x);
   }
-  return { model, corrections, remoteXs };
+  return { model, corrections, remoteXs, selfXs };
 }
 
 const walk = (seq: number): PlayerInput => ({
@@ -168,5 +183,23 @@ describe('NetModel remote interpolation', () => {
     // Per-frame steps stay small (no stutter): at most walking speed × 2 frames.
     const steps = moving.slice(1).map((x, i) => x - moving[i]!);
     expect(Math.max(...steps)).toBeLessThan(4.5 * DT * 2);
+  });
+});
+
+describe('NetModel during a match freeze (countdown / results)', () => {
+  it('stops predicting while frozen, corrects only briefly at the edges, and is exact again after', () => {
+    const latencyTicks = 6;
+    const sim = simulate({
+      ticks: 480,
+      latencyTicks,
+      input: (seq) => ({ ...NO_INPUT, seq, right: true }),
+      frozen: (t) => t >= 120 && t < 300,
+    });
+    // Well inside the freeze (once the client has heard about it), the local player doesn't move.
+    expect(sim.selfXs[240]).toBeCloseTo(sim.selfXs[200]!, 9);
+    // Edges cost at most about a round trip of walking.
+    expect(Math.max(...sim.corrections)).toBeLessThan(2 * latencyTicks * 0.08 + 0.05);
+    // After the freeze, prediction is exact again.
+    expect(Math.max(...sim.corrections.slice(-20))).toBeLessThan(1e-9);
   });
 });

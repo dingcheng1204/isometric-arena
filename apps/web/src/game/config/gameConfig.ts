@@ -91,3 +91,8 @@ export const KILL_FEED = {
 
 /** Players who disconnected and may come back (away) are drawn see-through. */
 export const AWAY_ALPHA = 0.35;
+
+/** Match HUD: the clock turns red for the last seconds. */
+export const MATCH_UI = {
+  urgentSeconds: 30,
+} as const;

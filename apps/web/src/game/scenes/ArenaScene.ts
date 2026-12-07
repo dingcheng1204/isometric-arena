@@ -16,6 +16,7 @@ import {
   type CombatEvent,
   type FixedStepper,
   type PlayerInput,
+  type RankRow,
   type Recording,
 } from '@arena/shared';
 import { CameraController } from '../camera/CameraController';
@@ -35,6 +36,7 @@ import { createObstacles } from '../systems/obstacleRenderer';
 import { DebugOverlay } from '../../ui/debugOverlay';
 import { Hud } from '../../ui/hud';
 import { KillFeedModel, KillFeedView } from '../../ui/killFeed';
+import { liveRanking, MatchHud } from '../../ui/matchHud';
 
 /** Read-only snapshot for tests and tooling (exposed on window.__arena in main.ts). */
 export interface ArenaSnapshot {
@@ -68,6 +70,16 @@ export interface ArenaSnapshot {
   }>;
   /** Kill feed lines on screen now, oldest first. */
   killFeed: string[];
+  /** Online match (null offline): phase, seconds left in it, match number, final ranking at results. */
+  match: {
+    phase: 'waiting' | 'countdown' | 'playing' | 'results';
+    secondsLeft: number;
+    number: number;
+    results: RankRow[] | null;
+  } | null;
+  /** Live ranking of the players in the room, and whether the scoreboard / results are on screen. */
+  scoreboard: RankRow[];
+  scoreboardVisible: boolean;
   names: Record<string, string>;
   projectiles: number;
   time: number;
@@ -100,6 +112,7 @@ export class ArenaScene extends Phaser.Scene {
   private hud!: Hud;
   private readonly killFeed = new KillFeedModel();
   private killFeedView!: KillFeedView;
+  private matchHud!: MatchHud;
   private frame: Frame = { time: 0, fighters: [], projectiles: [], events: [] };
   private debugGeometry = false;
   private cameraPlaced = false;
@@ -135,12 +148,14 @@ export class ArenaScene extends Phaser.Scene {
     this.debug = new DebugOverlay();
     this.hud = new Hud();
     this.killFeedView = new KillFeedView();
+    this.matchHud = new MatchHud();
 
     this.setDebugGeometry(false);
     this.input.keyboard?.on('keydown-G', () => this.setDebugGeometry(!this.debugGeometry));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.pointer.destroy();
       this.session.destroy();
+      this.matchHud.destroy();
     });
   }
 
@@ -198,6 +213,17 @@ export class ArenaScene extends Phaser.Scene {
     const now = performance.now() / 1000;
     this.killFeed.push(this.frame.events, names, playerId, now);
     this.killFeedView.render(this.killFeed.visible(now));
+    const present = this.frame.fighters.filter(({ f }) => f.kind === 'player' && !f.away).length;
+    this.matchHud.update(
+      this.session.match(),
+      this.session.matchSecondsLeft(),
+      present,
+      liveRanking(
+        this.frame.fighters.map((ff) => ff.f),
+        names,
+      ),
+      playerId,
+    );
     this.overlay.clear();
     this.airOverlay.clear();
     this.effects.handle(
@@ -249,6 +275,22 @@ export class ArenaScene extends Phaser.Scene {
         away: f.away === true,
       })),
       killFeed: this.killFeed.visible(performance.now() / 1000).map((l) => l.text),
+      match: (() => {
+        const m = this.session.match();
+        return m
+          ? {
+              phase: m.phase,
+              secondsLeft: this.session.matchSecondsLeft(),
+              number: m.number,
+              results: m.results,
+            }
+          : null;
+      })(),
+      scoreboard: liveRanking(
+        this.frame.fighters.map((ff) => ff.f),
+        this.session.names(),
+      ),
+      scoreboardVisible: this.matchHud.scoreboardVisible,
       names: { ...this.session.names() },
       projectiles: this.frame.projectiles.length,
       time: this.frame.time,

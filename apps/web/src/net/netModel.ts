@@ -9,9 +9,11 @@
 import {
   applyPlayerStep,
   NET,
+  matchActionsAllowed,
   type ArenaMap,
   type CombatEvent,
   type Fighter,
+  type MatchState,
   type PlayerInput,
   type Projectile,
   type ServerMessage,
@@ -61,8 +63,13 @@ export class NetModel {
   names: Record<string, string>;
   /** Predicted local player (simulation state). */
   self: Fighter;
-  /** Inputs applied locally but not yet acknowledged by the server. */
-  private pending: PlayerInput[] = [];
+  /**
+   * Inputs sent but not yet acknowledged by the server; `applied` is false for inputs made while the match
+   * froze actions (countdown, results), which the server also uses up without effect.
+   */
+  private pending: Array<{ input: PlayerInput; applied: boolean }> = [];
+  /** The room's match, from the latest snapshot (null: a server without matches, i.e. free play). */
+  match: MatchState | null;
   private predTime: number;
   private prevX: number;
   private prevY: number;
@@ -87,6 +94,7 @@ export class NetModel {
     this.playerId = welcome.playerId;
     this.roomId = welcome.roomId;
     this.names = { ...welcome.names };
+    this.match = welcome.match ?? null;
     const me = welcome.world.fighters.find((f) => f.id === welcome.playerId);
     if (!me) throw new Error('welcome without own fighter');
     this.self = clone(me);
@@ -104,10 +112,11 @@ export class NetModel {
   localStep(input: PlayerInput): void {
     this.prevX = this.self.x;
     this.prevY = this.self.y;
-    this.pending.push(input);
+    const applied = !this.match || matchActionsAllowed(this.match);
+    this.pending.push({ input, applied });
     if (this.pending.length > 240) this.pending.shift(); // 4 s with no ack: something is badly wrong
     this.predTime += this.dt;
-    if (this.self.alive) applyPlayerStep(this.self, input, this.dt, this.predTime, this.map, null);
+    if (applied && this.self.alive) applyPlayerStep(this.self, input, this.dt, this.predTime, this.map, null);
   }
 
   onSnapshot(snap: SnapshotMessage, nowSec: number): void {
@@ -115,6 +124,7 @@ export class NetModel {
     this.latest = snap;
     this.lastAckSeq = snap.ackSeq;
     if (snap.names) this.names = { ...snap.names };
+    if (snap.match) this.match = snap.match;
     this.events.push(...snap.events);
 
     // Clock: the newest snapshot's time is "server now" at receipt (minus one-way latency, which is folded
@@ -132,12 +142,12 @@ export class NetModel {
     if (!server) return;
     const beforeX = this.renderSelfX(1);
     const beforeY = this.renderSelfY(1);
-    this.pending = this.pending.filter((i) => i.seq > snap.ackSeq);
+    this.pending = this.pending.filter((p) => p.input.seq > snap.ackSeq);
     const replayed = clone(server);
     let t = snap.time;
-    for (const input of this.pending) {
+    for (const p of this.pending) {
       t += this.dt;
-      if (replayed.alive) applyPlayerStep(replayed, input, this.dt, t, this.map, null);
+      if (p.applied && replayed.alive) applyPlayerStep(replayed, p.input, this.dt, t, this.map, null);
     }
     this.lastCorrection = Math.hypot(replayed.x - this.self.x, replayed.y - this.self.y);
     this.self = replayed;

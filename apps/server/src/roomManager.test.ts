@@ -45,6 +45,17 @@ describe('RoomManager', () => {
     expect(() => m.join('late', new Link(), 'party')).toThrow(RoomFullError);
   });
 
+  it('a private room uses the match length its first player asked for; public rooms the server default', () => {
+    const m = new RoomManager(() => 'tok', { countdown: 1, results: 1 });
+    const party = m.join('A', new Link(), 'party', 45);
+    m.join('B', new Link(), 'party', 120); // the room exists already: its length stays
+    const pub = m.join('C', new Link());
+    for (let i = 0; i < 70; i++) m.tick(1 / 60, 0); // countdown (1 s) → playing
+    expect(party.room.match.phase).toBe('playing');
+    expect(party.room.match.phaseEndsAt - party.room.world.time).toBeCloseTo(45 - 1 / 6, 1);
+    expect(pub.room.match.phase).toBe('waiting'); // alone in a public room
+  });
+
   it('resume finds a player in a named room; empty rooms (named or not) are removed', () => {
     const m = manager();
     const a = m.join('Alice', new Link(), 'party');

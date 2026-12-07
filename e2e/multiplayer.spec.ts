@@ -8,6 +8,7 @@ import {
   requireServerFeatures,
   serverUrl,
   snap,
+  waitForPlay,
 } from './online';
 
 // Phase 3: two browsers on the same game server see each other (helpers and server setup: online.ts).
@@ -29,6 +30,8 @@ test.describe('Phase 3 multiplayer', () => {
     await expect.poll(async () => (await snap(b)).names[sa.playerId]).toBe('Alice');
     await expect.poll(async () => (await snap(a)).names[sb.playerId]).toBe('Bob');
 
+    // Two players start a match; nobody moves during the countdown.
+    await waitForPlay(a);
     // Alice walks; Bob sees her move, and the server agrees with Alice's prediction.
     const seenByBob = () => snap(b).then((s) => s.fighters.find((f) => f.id === sa.playerId)!);
     const before = await seenByBob();

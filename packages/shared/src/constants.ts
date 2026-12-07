@@ -32,3 +32,14 @@ export const PLAYER_MOVEMENT: MovementConfig = {
 export const PLAYER_RADIUS = 0.3;
 
 export const MAX_PLAYERS = 8;
+
+/** Match flow (Phase 5): seconds per phase, and players needed before a countdown starts. */
+export const MATCH = {
+  minPlayers: 2,
+  countdownSeconds: 5,
+  matchSeconds: 300,
+  resultsSeconds: 12,
+  /** Private rooms may pick their own match length within these bounds. */
+  minCustomSeconds: 30,
+  maxCustomSeconds: 600,
+} as const;
