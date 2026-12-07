@@ -51,6 +51,9 @@ npm run bots -w @arena/server -- --url wss://isometric-arena-server-2oog.onrende
 
 It prints each room's ranking and the server's tick time (avg / worst, from `/healthz`) while they played.
 
+Against the deployed server, run the **Load test (bots)** workflow from the Actions tab (inputs: URL, rooms,
+match length); this machine's shell can't reach the host, GitHub's runners can.
+
 ## Local
 
 ```sh
