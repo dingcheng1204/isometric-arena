@@ -76,6 +76,44 @@ describe('reactTo', () => {
   });
 });
 
+describe('reactTo — class skills', () => {
+  it('an ultimate is announced, and landing it shakes like a kill', () => {
+    const r = reactTo(
+      [
+        { type: 'cast', fighterId: 'me', angle: 0, endsAt: 1, skill: 'knight.quake', slot: 'r' },
+        { type: 'slash', fighterId: 'me', angle: 0, hits: 2, skill: 'knight.quake', x: 5, y: 5 },
+        hit('foe', 'me'),
+      ],
+      'me',
+      posOf,
+    );
+    expect(r.sounds).toContain('ult');
+    expect(r.shake).toEqual(FEEL.shake.kill);
+    expect(r.hitStopMs).toBe(FEEL.hitStopMs.slash);
+  });
+
+  it('an area attack going off nearby booms; blinks have their own sound', () => {
+    const r = reactTo(
+      [
+        { type: 'slash', fighterId: 'foe', angle: 0, hits: 0, skill: 'mage.meteor', x: 6, y: 5 },
+        { type: 'blink', fighterId: 'foe', skill: 'mage.blink', fromX: 7, fromY: 5, toX: 9, toY: 5 },
+      ],
+      'me',
+      posOf,
+    );
+    expect(r.sounds.sort()).toEqual(['blink', 'boom']);
+  });
+
+  it('a far-away explosion is silent', () => {
+    const r = reactTo(
+      [{ type: 'slash', fighterId: 'foe', angle: 0, hits: 0, skill: 'ranger.rain', x: 40, y: 40 }],
+      'me',
+      posOf,
+    );
+    expect(r.sounds).toEqual([]);
+  });
+});
+
 describe('shakeOffset', () => {
   it('is zero outside the shake and decays to nothing', () => {
     expect(shakeOffset(-1, 5, 100)).toEqual({ x: 0, y: 0 });

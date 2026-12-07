@@ -12,6 +12,7 @@ import {
   rankPlayers,
   type CombatEvent,
   type ServerMessage,
+  CLASS_IDS,
 } from '@arena/shared';
 import { BotBrain } from './bots/brain';
 import { Room, type ClientLink } from './room';
@@ -34,7 +35,8 @@ describe('a full match with 8 bots', () => {
     const bots = Array.from({ length: MAX_PLAYERS }, (_, i) => {
       const link = new CountingLink();
       links.push(link);
-      const slot = room.join(`Bot${i + 1}`, link);
+      // Two of each class, so every kit plays a whole match.
+      const slot = room.join(`Bot${i + 1}`, link, CLASS_IDS[i % CLASS_IDS.length]);
       return { slot, brain: new BotBrain(1000 + i), seq: 0 };
     });
 

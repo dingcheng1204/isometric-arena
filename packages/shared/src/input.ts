@@ -25,6 +25,15 @@ export interface PlayerInput extends MoveKeys {
   skill: boolean;
   /** Space — dash. */
   dash: boolean;
+  /** E — the class's second skill (missing in inputs recorded before classes = not held). */
+  ability?: boolean;
+  /** R — ultimate, when charged. */
+  ult?: boolean;
+  /**
+   * How far away the aimed point is, tiles (mouse: the cursor's ground point; touch: how far the stick is
+   * pushed). Targeted skills (blink, arrow rain, meteor) use it; missing = as far as the skill reaches.
+   */
+  aimDist?: number;
 }
 
 export const NO_KEYS: MoveKeys = { up: false, down: false, left: false, right: false };
@@ -37,6 +46,8 @@ export const NO_INPUT: PlayerInput = {
   attack: false,
   skill: false,
   dash: false,
+  ability: false,
+  ult: false,
 };
 
 /** −1 / 0 / +1 per screen axis from the held keys; opposite keys cancel. */

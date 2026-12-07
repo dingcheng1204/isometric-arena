@@ -13,6 +13,8 @@ import {
   type MatchState,
   type PlayerInput,
   type RankRow,
+  CLASS_IDS,
+  type ClassId,
 } from '@arena/shared';
 import { BotBrain } from './brain';
 
@@ -26,6 +28,8 @@ export interface SocketBotOptions {
   /** Origin header (servers with an allowlist only accept known browser origins). */
   origin?: string;
   seed: number;
+  /** Class to play (default: one picked from the seed). */
+  classId?: ClassId;
 }
 
 export interface BotOutcome {
@@ -73,6 +77,7 @@ export class SocketBot {
           name: this.opts.name,
           ...(this.opts.room ? { room: this.opts.room } : {}),
           ...(this.opts.matchSeconds ? { matchSeconds: this.opts.matchSeconds } : {}),
+          classId: this.opts.classId ?? CLASS_IDS[this.opts.seed % CLASS_IDS.length],
         }),
       );
       ws.on('message', (data) => {

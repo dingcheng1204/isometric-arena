@@ -5,7 +5,7 @@
 import { SPAWN_PROTECTION_SECONDS } from './combatConfig';
 import { MATCH } from './constants';
 import type { ArenaMap } from './map';
-import type { CombatWorld } from './world';
+import { applyClass, type CombatWorld } from './world';
 
 export type MatchPhase = 'waiting' | 'countdown' | 'playing' | 'results';
 
@@ -133,6 +133,8 @@ export function resetForMatch(world: CombatWorld, map: ArenaMap): void {
     }
     const spawn = map.spawns[i % map.spawns.length] ?? { x: f.homeX, y: f.homeY };
     i += 1;
+    // A class picked during the last match takes over now; then everyone starts fresh.
+    if (f.nextClassId) applyClass(world, f, f.nextClassId);
     Object.assign(f, {
       x: spawn.x,
       y: spawn.y,
@@ -145,9 +147,17 @@ export function resetForMatch(world: CombatWorld, map: ArenaMap): void {
       respawnAt: -1,
       attackReadyAt: now,
       skillReadyAt: now,
+      abilityReadyAt: now,
       dashReadyAt: now,
+      ult: 0,
       cast: null,
       dash: null,
+      slowUntil: -1,
+      stealthUntil: -1,
+      rapidUntil: -1,
+      stormUntil: -1,
+      stormNextAt: -1,
+      empoweredUntil: -1,
       invulnerableUntil: now + SPAWN_PROTECTION_SECONDS,
       staggerUntil: -1,
       lastHitAt: -1,
@@ -157,4 +167,5 @@ export function resetForMatch(world: CombatWorld, map: ArenaMap): void {
     });
   }
   world.projectiles = [];
+  world.zones = [];
 }

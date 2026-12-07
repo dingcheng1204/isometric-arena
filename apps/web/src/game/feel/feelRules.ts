@@ -1,10 +1,14 @@
 // Which game-feel reactions a batch of simulation events deserves, from the local player's point of view.
 // Pure, so it is unit-tested; the scene turns the result into hit-stop, camera shake and sounds.
 
-import type { CombatEvent } from '@arena/shared';
+import { skillById, type CombatEvent } from '@arena/shared';
 import { FEEL } from '../config/gameConfig';
 
-export type SoundName = 'shoot' | 'hit' | 'hurt' | 'slash' | 'dash' | 'kill' | 'death';
+export type SoundName =
+  'shoot' | 'hit' | 'hurt' | 'slash' | 'dash' | 'kill' | 'death' | 'blink' | 'boom' | 'ult';
+
+/** Ultimates: a power-up sound when cast, a big shake when they land. */
+const ULTIMATES = new Set(['knight.quake', 'ranger.frenzy', 'mage.meteor', 'rogue.bladeStorm']);
 
 export interface Reaction {
   /** Longest hit-stop asked for by these events, ms (0 = none). */
@@ -43,9 +47,22 @@ export function reactTo(events: CombatEvent[], playerId: string, posOf: PosOf): 
       case 'attack':
         if (near(e.fighterId)) sounds.add('shoot');
         break;
-      case 'slash':
-        if (near(e.fighterId)) sounds.add('slash');
-        if (e.fighterId === playerId && e.hits > 0) shakeAt(FEEL.shake.slashLanded);
+      case 'slash': {
+        const kind = e.skill ? skillById(e.skill)?.kind : 'sector';
+        const where = e.x !== undefined && e.y !== undefined ? { x: e.x, y: e.y } : posOf(e.fighterId);
+        const close = !!where && !!me && Math.hypot(where.x - me.x, where.y - me.y) <= FEEL.hearingRange;
+        if (kind === 'zone') {
+          if (close) sounds.add('boom');
+        } else if (near(e.fighterId)) sounds.add('slash');
+        if (e.fighterId === playerId && e.hits > 0)
+          shakeAt(e.skill && ULTIMATES.has(e.skill) ? FEEL.shake.kill : FEEL.shake.slashLanded);
+        break;
+      }
+      case 'cast':
+        if (e.skill && ULTIMATES.has(e.skill) && near(e.fighterId)) sounds.add('ult');
+        break;
+      case 'blink':
+        if (near(e.fighterId)) sounds.add('blink');
         break;
       case 'dash':
         if (near(e.fighterId)) sounds.add('dash');

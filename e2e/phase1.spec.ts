@@ -3,9 +3,10 @@
 // scrolling, zooming and resizing.
 
 import { expect, test, type Page } from '@playwright/test';
+import { KITS, PLAYER_MOVEMENT, type FighterClass } from '@arena/shared';
 
 interface Snapshot {
-  player: { x: number; y: number; vx: number; vy: number };
+  player: { x: number; y: number; vx: number; vy: number; classId: FighterClass };
   mouseWorld: { x: number; y: number } | null;
   aimAngle: number | null;
   zoom: number;
@@ -84,7 +85,8 @@ test.describe('Phase 1 sandbox', () => {
       const s = await snap(page);
       return Math.hypot(s.player.vx, s.player.vy);
     };
-    const MAX_SPEED = 5.6; // PLAYER_MOVEMENT.maxSpeed
+    // Top walking speed of the class being played (the default class unless the URL says otherwise).
+    const MAX_SPEED = PLAYER_MOVEMENT.maxSpeed * KITS[(await snap(page)).player.classId].speedFactor;
     // Opposite pairs back to back, so the player returns near the spawn and never reaches a wall.
     // Expected world directions: screen dir (sx, sy) → world (sx/64 + sy/32, sy/32 − sx/64), normalized.
     const dirs: Array<[string, string[], number, number]> = [

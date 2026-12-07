@@ -2,7 +2,7 @@
 // Deterministic for a given seed (own PRNG, no Math.random), so whole bot matches replay exactly in tests.
 // Used by the full-match test (room level), by socket bots (bots/client.ts) and by the load-test CLI.
 
-import { NO_INPUT, type Fighter, type PlayerInput } from '@arena/shared';
+import { kitOf, NO_INPUT, ULT, type Fighter, type PlayerInput, type SkillDef } from '@arena/shared';
 
 export interface BotView {
   /** The bot's own fighter, or undefined before it appears. */
@@ -37,13 +37,37 @@ export function keysToward(dx: number, dy: number): Pick<PlayerInput, 'up' | 'do
   return { right: sx > k * len, left: sx < -k * len, down: sy > k * len, up: sy < -k * len };
 }
 
+/** How far a skill reaches, tiles (what the bot waits for before using it). */
+export function skillReach(s: SkillDef | null): number {
+  if (!s) return 0;
+  switch (s.kind) {
+    case 'projectile':
+      return s.speed * s.lifetime * 0.9;
+    case 'sector':
+      return s.range;
+    case 'circle':
+    case 'bladeStorm':
+      return s.radius;
+    case 'line':
+      return s.length;
+    case 'zone':
+    case 'blink':
+    case 'shadowStep':
+      return s.maxRange;
+    case 'rush':
+      return s.speed * s.duration;
+    case 'rapidFire':
+      return 8;
+  }
+}
+
 const BOT = {
-  /** Preferred fighting distance (tiles): close in when farther, back off when nearer. */
+  /** Preferred fighting distance for ranged classes (tiles): close in when farther, back off when nearer. */
   far: 5.5,
   near: 3,
-  /** Basic attack reach (missiles fly ~9.6 tiles). */
-  shootRange: 9,
-  slashRange: 1.7,
+  /** Melee classes (sword, dagger) stay this close instead. */
+  meleeFar: 1,
+  meleeNear: 0.4,
   /** Chance per step to dash when far from the target. */
   dashChance: 0.004,
   /** Aim error, radians (± half of it). */
@@ -77,6 +101,13 @@ export class BotBrain {
     let attack = false;
     let skill = false;
     let dash = false;
+    let ability = false;
+    let ult = false;
+    let aimDist = 0;
+    const kit = kitOf(me);
+    const melee = kit.basic.kind === 'sector';
+    const far = melee ? BOT.meleeFar : BOT.far;
+    const near = melee ? BOT.meleeNear : BOT.near;
 
     if (target) {
       const dx = target.x - me.x;
@@ -89,12 +120,15 @@ export class BotBrain {
       }
       const ux = dx / (dist || 1);
       const uy = dy / (dist || 1);
-      const along = dist > BOT.far ? 1 : dist < BOT.near ? -1 : 0;
-      moveX = ux * along - uy * this.strafe * 0.8;
-      moveY = uy * along + ux * this.strafe * 0.8;
-      attack = dist < BOT.shootRange;
-      skill = dist < BOT.slashRange;
-      dash = dist > BOT.far + 2 && this.random() < BOT.dashChance;
+      const along = dist > far ? 1 : dist < near ? -1 : 0;
+      moveX = ux * along - uy * this.strafe * (melee ? 0.3 : 0.8);
+      moveY = uy * along + ux * this.strafe * (melee ? 0.3 : 0.8);
+      aimDist = dist;
+      attack = dist < skillReach(kit.basic) + target.radius;
+      skill = dist < skillReach(kit.q) + target.radius;
+      ability = dist < skillReach(kit.e) + target.radius;
+      ult = (me.ult ?? 0) >= ULT.max && dist < skillReach(kit.r) + target.radius;
+      dash = dist > far + 2 && this.random() < BOT.dashChance;
     } else {
       // Nobody to fight: wander towards the middle.
       moveX = 15 - me.x;
@@ -116,7 +150,7 @@ export class BotBrain {
       moveY = Math.sin(this.unstickAngle);
     }
 
-    return { seq, ...keysToward(moveX, moveY), aimAngle: aim, attack, skill, dash };
+    return { seq, ...keysToward(moveX, moveY), aimAngle: aim, aimDist, attack, skill, dash, ability, ult };
   }
 
   /** Nearest living, present enemy player; training dummies only if no players are around. */

@@ -7,6 +7,7 @@
 // ?room=party joins (or opens) the private room "party" instead of a public one.
 // ?match=120 (with ?room=) sets that private room's match length in seconds, if this page opens it.
 
+import { initialClass } from '../classes/classChoice';
 import { MATCH, sanitizeName, sanitizeRoomName, type ArenaMap } from '@arena/shared';
 import { LocalSession } from './LocalSession';
 import { NetSession } from './NetSession';
@@ -56,7 +57,8 @@ export function chooseSession(map: ArenaMap): GameSession {
     window.location.search,
     import.meta.env.VITE_GAME_SERVER_URL as string | undefined,
   );
-  if (!url) return new LocalSession(map);
+  const classId = initialClass(window.location.search);
+  if (!url) return new LocalSession(map, classId);
   const search = window.location.search;
   const room = roomFromSearch(search);
   return new NetSession(
@@ -66,5 +68,6 @@ export function chooseSession(map: ArenaMap): GameSession {
     undefined,
     room,
     room ? matchSecondsFromSearch(search) : undefined,
+    classId,
   );
 }

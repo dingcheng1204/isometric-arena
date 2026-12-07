@@ -43,7 +43,16 @@ projectiles, time, next id) and advances it with `stepWorld(world, inputsById, d
    projectileEnd) — the client draws effects from these and nothing else.
 
 Determinism is enforced: no `Math.random` / `Date.now` / `performance.now` in shared code (ESLint), iteration in
-array order, sequential ids. Tuning lives in `combatConfig.ts`. Inputs are held-button states
+array order, sequential ids. Tuning lives in `combatConfig.ts` and, since Phase 6b, `classConfig.ts`.
+
+**Classes (Phase 6b).** Each fighter has a `classId`; `classConfig.ts` describes every kit as data (`KITS`):
+basic attack, Q, E, R and dash, each a skill of one `kind` (projectile, sector, circle, line, zone, blink,
+shadowStep, rush, rapidFire, bladeStorm). `applyPlayerStep` starts and resolves skills generically:
+changes to the caster itself (blink, charges, buffs, cooldowns, ultimate charge) happen there and are
+predicted exactly; anything touching others goes through the `PlayerStepEffects` the world passes in
+(projectiles, strikes, delayed `zones`, dash contacts). Events name the skill (`skill: "mage.meteor"`), and
+the client draws telegraphs and effects from the same `KITS` numbers. The original kit lives on as the
+hidden `classic` class, so recordings made before classes replay unchanged. Inputs are held-button states
 (`attack`, `skill`, `dash`), not presses, so a lost or repeated network packet can't drop or double an action.
 
 ## Input recording and replay

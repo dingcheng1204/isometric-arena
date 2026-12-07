@@ -1,7 +1,8 @@
 // On-screen controls for phones and tablets (plain DOM over the canvas, like the HUD):
 //   left half  — a move stick that appears where the thumb lands (8 directions, like WASD)
 //   right half — an aim stick: drag to aim, it fires while dragged (with a light aim assist)
-//   buttons    — Slash and Dash (held, like Q and Space), Scores (hold to see the scoreboard)
+//   buttons    — Q, E, R (ultimate) and Dash (held, like the keys), Scores (hold to see the scoreboard),
+//                Class (opens the class picker)
 // Pointer events with pointerType 'touch' only, tracked per finger, so both thumbs work at once.
 
 import type { MoveKeys } from '@arena/shared';
@@ -16,6 +17,8 @@ export interface TouchState {
   firing: boolean;
   skill: boolean;
   dash: boolean;
+  ability: boolean;
+  ult: boolean;
   /** Scores button held. */
   scores: boolean;
 }
@@ -40,8 +43,10 @@ export class TouchControls {
   readonly root: HTMLDivElement;
   private readonly move: Stick;
   private readonly aim: Stick;
-  private readonly held = { skill: false, dash: false, scores: false };
-  private readonly buttons: Record<'skill' | 'dash' | 'scores', HTMLButtonElement>;
+  private readonly held = { skill: false, ability: false, ult: false, dash: false, scores: false };
+  private readonly buttons: Record<'skill' | 'ability' | 'ult' | 'dash' | 'scores', HTMLButtonElement>;
+  /** Tapped the Class button (cleared by read()). */
+  private classTapped = false;
   private readonly buttonPointer = new Map<number, keyof TouchControls['held']>();
 
   constructor(parent: HTMLElement = document.body) {
@@ -58,10 +63,22 @@ export class TouchControls {
     this.move = this.stick(left, 'move');
     this.aim = this.stick(right, 'aim');
     this.buttons = {
-      skill: this.button('skill', 'Slash'),
+      skill: this.button('skill', 'Q'),
+      ability: this.button('ability', 'E'),
+      ult: this.button('ult', 'R'),
       dash: this.button('dash', 'Dash'),
       scores: this.button('scores', 'Scores'),
     };
+    const pick = document.createElement('button');
+    pick.className = 'btn class-pick';
+    pick.type = 'button';
+    pick.textContent = '職業';
+    pick.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.classTapped = true;
+    });
+    this.root.appendChild(pick);
     parent.appendChild(this.root);
   }
 
@@ -75,14 +92,43 @@ export class TouchControls {
       firing: aiming,
       skill: this.held.skill,
       dash: this.held.dash,
+      ability: this.held.ability,
+      ult: this.held.ult,
       scores: this.held.scores,
     };
   }
 
+  /** True once per tap of the Class button. */
+  takeClassTap(): boolean {
+    const t = this.classTapped;
+    this.classTapped = false;
+    return t;
+  }
+
+  /** Skill names on the buttons for the current class. */
+  setLabels(labels: { skill: string; ability: string; ult: string; dash: string }): void {
+    for (const [name, text] of Object.entries(labels) as Array<[keyof typeof labels, string]>) {
+      const l = this.buttons[name].querySelector('.label')!;
+      if (l.textContent !== text) l.textContent = text;
+    }
+  }
+
+  /** Ultimate charge on the R button, 0..1 (the ring fills up). */
+  setUltCharge(frac: number): void {
+    const b = this.buttons.ult;
+    const ready = frac >= 1;
+    if (b.dataset.ready !== String(ready)) b.dataset.ready = String(ready);
+    b.style.setProperty('--charge', `${Math.round(Math.min(1, frac) * 100)}%`);
+    const t = b.querySelector('.time')!;
+    const label = ready ? '' : `${Math.floor(frac * 100)}%`;
+    if (t.textContent !== label) t.textContent = label;
+  }
+
   /** Cooldown display on the buttons: seconds left (0 = ready). */
-  setCooldowns(skillSeconds: number, dashSeconds: number): void {
+  setCooldowns(skillSeconds: number, dashSeconds: number, abilitySeconds = 0): void {
     for (const [name, s] of [
       ['skill', skillSeconds],
+      ['ability', abilitySeconds],
       ['dash', dashSeconds],
     ] as const) {
       const b = this.buttons[name];
@@ -97,7 +143,7 @@ export class TouchControls {
   /** Lets go of everything (e.g. the phone was turned to portrait). */
   release(): void {
     for (const s of [this.move, this.aim]) this.endStick(s);
-    this.held.skill = this.held.dash = this.held.scores = false;
+    this.held.skill = this.held.ability = this.held.ult = this.held.dash = this.held.scores = false;
     this.buttonPointer.clear();
     for (const b of Object.values(this.buttons)) b.classList.remove('down');
   }

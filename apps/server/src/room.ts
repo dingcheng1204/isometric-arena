@@ -5,6 +5,9 @@
 
 import {
   addFighter,
+  DEFAULT_CLASS,
+  setClass,
+  type ClassId,
   cloneWorld,
   createMatch,
   createWorld,
@@ -135,11 +138,11 @@ export class Room {
   }
 
   /** Adds a player at a free spawn and sends them the welcome message. */
-  join(name: string, link: ClientLink): PlayerSlot {
+  join(name: string, link: ClientLink, classId: ClassId = DEFAULT_CLASS): PlayerSlot {
     if (this.isFull) throw new Error('room is full');
     const playerId = `p${this.nextPlayerNumber++}`;
     const spawn = this.freeSpawn();
-    addFighter(this.world, { id: playerId, kind: 'player', x: spawn.x, y: spawn.y });
+    addFighter(this.world, { id: playerId, kind: 'player', x: spawn.x, y: spawn.y, classId });
     const slot: PlayerSlot = {
       playerId,
       name,
@@ -155,6 +158,15 @@ export class Room {
     this.namesDirty = true;
     this.welcome(slot);
     return slot;
+  }
+
+  /**
+   * A player picks a class: straight away outside a running match (free practice, countdown, results),
+   * otherwise from their next respawn, so nobody swaps kits mid-fight.
+   */
+  chooseClass(playerId: string, classId: ClassId): void {
+    if (!this.slots.has(playerId)) return;
+    setClass(this.world, playerId, classId, this.match.phase !== 'playing');
   }
 
   /** Reattaches a reconnecting player by resume token. Returns null if the token is unknown here. */
@@ -258,11 +270,15 @@ export class Room {
     const transition = stepMatch(this.match, this.connectedCount, this.world.time, this.timings);
     if (this.options.withDummies && transition) this.placeDummies(this.match.phase === 'waiting');
     // Shots still in the air from free practice don't fly into the countdown.
-    if (transition === 'countdown') this.world.projectiles = [];
+    if (transition === 'countdown') {
+      this.world.projectiles = [];
+      this.world.zones = [];
+    }
     if (transition === 'start') {
       resetForMatch(this.world, this.map);
     } else if (transition === 'end') {
       this.world.projectiles = [];
+      this.world.zones = [];
       this.match.results = rankPlayers(
         this.world.fighters
           .filter((f) => f.kind === 'player')

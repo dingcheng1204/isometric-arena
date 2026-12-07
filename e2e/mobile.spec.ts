@@ -20,7 +20,7 @@ import { fingers, phoneContext, rotate, type Fingers } from './touch';
 
 interface PhoneSnap extends OnlineSnap {
   zoom: number;
-  totals: { hits: number; attacks: number; slashes: number; dashes: number };
+  totals: { hits: number; attacks: number; slashes: number; dashes: number; casts: number };
   touch: { enabled: boolean; portraitBlocked: boolean };
 }
 const phoneSnap = (page: Page) => snap(page) as Promise<PhoneSnap>;
@@ -120,7 +120,7 @@ async function stickWalkTo(
 }
 
 test.describe('Phase 5.5 mobile', () => {
-  test('portrait asks to rotate; landscape shows touch controls that move, aim, fire and slash', async ({
+  test('portrait asks to rotate; landscape shows touch controls that move, aim, fire and cast Q', async ({
     browser,
   }) => {
     const context = await phoneContext(browser, false);
@@ -160,10 +160,10 @@ test.describe('Phase 5.5 mobile', () => {
     await page.waitForTimeout(800);
     expect((await phoneSnap(page)).totals.attacks).toBe(settled);
 
-    // Slash button.
+    // Q button: casts the class's Q skill.
     const box = (await page.locator('#touch-controls .btn.skill').boundingBox())!;
     await f.down(3, box.x + box.width / 2, box.y + box.height / 2);
-    await expect.poll(async () => (await phoneSnap(page)).totals.slashes).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await phoneSnap(page)).totals.casts).toBeGreaterThanOrEqual(1);
     await f.up(3);
 
     // Back to portrait: input is ignored.

@@ -4,6 +4,7 @@
 import {
   parseServerMessage,
   PROTOCOL_VERSION,
+  type ClassId,
   type ClientMessage,
   type PlayerInput,
   type ServerMessage,
@@ -39,6 +40,8 @@ export class Connection {
     private readonly room?: string,
     /** Match length for the private room, if this page opens it (?match=). */
     private readonly matchSeconds?: number,
+    /** Class to join as (updated by chooseClass, so a reconnect that joins anew keeps the pick). */
+    private classId?: ClassId,
   ) {
     this.open();
   }
@@ -52,6 +55,12 @@ export class Connection {
     if (!this.outbox.length || this.ws?.readyState !== WebSocket.OPEN) return;
     // Keep messages under the server's per-message limit.
     while (this.outbox.length) this.send({ t: 'input', inputs: this.outbox.splice(0, 30) });
+  }
+
+  /** Asks the server to switch class (and remembers it for the next hello). */
+  chooseClass(classId: ClassId): void {
+    this.classId = classId;
+    if (this.ws?.readyState === WebSocket.OPEN) this.send({ t: 'class', classId });
   }
 
   close(): void {
@@ -75,6 +84,7 @@ export class Connection {
         ...(resumeToken ? { resumeToken } : {}),
         ...(this.room ? { room: this.room } : {}),
         ...(this.room && this.matchSeconds ? { matchSeconds: this.matchSeconds } : {}),
+        ...(this.classId ? { classId: this.classId } : {}),
       });
       this.pingTimer = setInterval(() => this.send({ t: 'ping', clientTime: performance.now() }), PING_MS);
     });

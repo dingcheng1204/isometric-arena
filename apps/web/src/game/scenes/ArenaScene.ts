@@ -5,6 +5,9 @@
 import Phaser from 'phaser';
 import {
   angleOf,
+  isClassId,
+  ULT,
+  type ClassId,
   createArenaMap,
   createFixedStepper,
   DEPTH_GROUND_OVERLAY,
@@ -20,6 +23,9 @@ import {
   type Recording,
 } from '@arena/shared';
 import { CameraController } from '../camera/CameraController';
+import { rememberClass, shouldOfferPicker } from '../classes/classChoice';
+import { CLASS_INFO } from '../classes/classInfo';
+import { ClassPicker } from '../../ui/classPicker';
 import { reactTo } from '../feel/feelRules';
 import { Sfx } from '../feel/Sfx';
 import { clientToGame, isoToGame } from '../camera/viewport';
@@ -55,12 +61,18 @@ export interface ArenaSnapshot {
     vx: number;
     vy: number;
     hp: number;
+    maxHp: number;
     alive: boolean;
     kills: number;
     deaths: number;
     attackReadyAt: number;
     skillReadyAt: number;
+    abilityReadyAt: number;
     dashReadyAt: number;
+    classId: string;
+    nextClassId: string | null;
+    ult: number;
+    stealthed: boolean;
   } | null;
   fighters: Array<{
     id: string;
@@ -72,7 +84,12 @@ export interface ArenaSnapshot {
     kills: number;
     deaths: number;
     away: boolean;
+    classId: string;
+    /** Hidden from this viewer (an enemy in stealth). */
+    hidden: boolean;
   }>;
+  /** Class picker on screen. */
+  classPickerOpen: boolean;
   /** Kill feed lines on screen now, oldest first. */
   killFeed: string[];
   /** Online match (null offline): phase, seconds left in it, match number, final ranking at results. */
@@ -97,7 +114,8 @@ export interface ArenaSnapshot {
   zoom: number;
   playerDepth: number;
   /** Totals since the page loaded, from simulation events. */
-  totals: { hits: number; deaths: number; attacks: number; slashes: number; dashes: number };
+  /** `casts`: Q / E / R skills started. */
+  totals: { hits: number; deaths: number; attacks: number; slashes: number; dashes: number; casts: number };
   /** Game feel since the page loaded: hit-stops and shakes started, sounds played, effects alive now. */
   feel: {
     muted: boolean;
@@ -145,8 +163,10 @@ export class ArenaScene extends Phaser.Scene {
   private mouseWorld: { x: number; y: number } | null = null;
   private hoverTargetId: string | null = null;
   private aimAngle: number | null = null;
-  private readonly totals = { hits: 0, deaths: 0, attacks: 0, slashes: 0, dashes: 0 };
+  private readonly totals = { hits: 0, deaths: 0, attacks: 0, slashes: 0, dashes: 0, casts: 0 };
   private sfx!: Sfx;
+  private picker!: ClassPicker;
+  private touchClassKey = '';
   private muteBadge!: HTMLDivElement;
   /** Hit-stop: fighters and projectiles stay put on screen until this time (performance.now ms). */
   private freezeUntilMs = 0;
@@ -186,6 +206,11 @@ export class ArenaScene extends Phaser.Scene {
 
     this.setDebugGeometry(false);
     this.input.keyboard?.on('keydown-G', () => this.setDebugGeometry(!this.debugGeometry));
+    this.picker = new ClassPicker(
+      (c) => this.pickClass(c),
+      () => this.togglePicker(),
+    );
+    if (shouldOfferPicker(window.location.search)) this.togglePicker();
     this.sfx = new Sfx();
     this.muteBadge = document.createElement('div');
     this.muteBadge.className = 'mute-badge';
@@ -199,6 +224,7 @@ export class ArenaScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.pointer.destroy();
       this.sfx.destroy();
+      this.picker.destroy();
       this.muteBadge.remove();
       this.session.destroy();
       this.matchHud.destroy();
@@ -212,10 +238,12 @@ export class ArenaScene extends Phaser.Scene {
     const playerId = this.session.playerId();
     // Phones in portrait: show the rotate prompt and ignore every input.
     this.landscape?.update();
-    const blocked = this.landscape?.blocked ?? false;
+    // The class picker takes the keys (1–4) and covers the screen: no game input meanwhile.
+    const blocked = (this.landscape?.blocked ?? false) || this.picker.isOpen;
     if (blocked) this.touch?.release();
     const kb = this.keyboard.read();
     const touch = this.touch?.read() ?? null;
+    if (this.touch?.takeClassTap()) this.togglePicker();
     const keys: KeyState = {
       up: !blocked && (kb.up || !!touch?.keys.up),
       down: !blocked && (kb.down || !!touch?.keys.down),
@@ -223,6 +251,8 @@ export class ArenaScene extends Phaser.Scene {
       right: !blocked && (kb.right || !!touch?.keys.right),
       skill: !blocked && (kb.skill || !!touch?.skill),
       dash: !blocked && (kb.dash || !!touch?.dash),
+      ability: !blocked && (kb.ability || !!touch?.ability),
+      ult: !blocked && (kb.ult || !!touch?.ult),
     };
 
     // Aim used by the simulation. Touch: the aim stick's direction (with aim assist), firing while pushed.
@@ -231,17 +261,20 @@ export class ArenaScene extends Phaser.Scene {
     const touchAim = !blocked && touch?.aim && me ? this.touchAimAngle(me, touch.aim, playerId) : null;
     const aimTarget = touchAim === null ? this.aimPoint(playerId) : null;
     let simAim = this.aimAngle ?? 0;
+    // How far the aimed point is (targeted skills: blink, arrow rain, meteor). Touch: as far as it reaches.
+    let aimDist: number | undefined;
     if (touchAim !== null) simAim = touchAim;
     else if (aimTarget && me) {
       const dx = aimTarget.x - me.x;
       const dy = aimTarget.y - me.y;
       if (Math.hypot(dx, dy) > 1e-6) simAim = angleOf(dx, dy);
+      aimDist = Math.hypot(dx, dy);
     }
     const attack =
       !blocked && (touchAim !== null ? !!touch?.firing : aimTarget !== null && this.pointer.primaryDown);
 
     const alpha = this.stepper.advance(deltaMs / 1000, (dt) => {
-      this.session.step(this.buildInput(keys, simAim, attack), dt);
+      this.session.step(this.buildInput(keys, simAim, attack, aimDist), dt);
     });
 
     this.frame = this.session.frame(performance.now() / 1000, alpha, deltaMs / 1000);
@@ -250,6 +283,7 @@ export class ArenaScene extends Phaser.Scene {
     this.react(playerId, nowMs);
     const frozen = nowMs < this.freezeUntilMs;
     this.syncViews(playerId, names, frozen);
+    this.applyStealth(playerId);
     this.projectiles.sync(this.frame.projectiles, playerId, frozen);
 
     const myView = this.views.get(playerId);
@@ -309,7 +343,21 @@ export class ArenaScene extends Phaser.Scene {
 
     if (this.touch) {
       this.matchHud.setScoreboardHeld(touch?.scores ?? false);
-      if (me) this.touch.setCooldowns(me.skillReadyAt - this.frame.time, me.dashReadyAt - this.frame.time);
+      if (me) {
+        const t = this.frame.time;
+        this.touch.setCooldowns(me.skillReadyAt - t, me.dashReadyAt - t, (me.abilityReadyAt ?? 0) - t);
+        this.touch.setUltCharge((me.ult ?? 0) / ULT.max);
+        if (me.classId !== this.touchClassKey && isClassId(me.classId)) {
+          this.touchClassKey = me.classId;
+          const info = CLASS_INFO[me.classId];
+          this.touch.setLabels({
+            skill: info.q.name,
+            ability: info.e.name,
+            ult: info.r.name,
+            dash: info.dash.name,
+          });
+        }
+      }
     }
     this.hud.update(me, this.frame.time, this.killerName(names), this.session.statusText());
     this.updateDebug(keys, playerId);
@@ -336,7 +384,13 @@ export class ArenaScene extends Phaser.Scene {
             deaths: s.deaths,
             attackReadyAt: s.attackReadyAt,
             skillReadyAt: s.skillReadyAt,
+            abilityReadyAt: s.abilityReadyAt ?? 0,
             dashReadyAt: s.dashReadyAt,
+            maxHp: s.maxHp,
+            classId: s.classId,
+            nextClassId: s.nextClassId ?? null,
+            ult: s.ult ?? 0,
+            stealthed: this.frame.time < (s.stealthUntil ?? -1),
           }
         : null,
       fighters: this.frame.fighters.map(({ f, x, y }) => ({
@@ -349,7 +403,10 @@ export class ArenaScene extends Phaser.Scene {
         kills: f.kills,
         deaths: f.deaths,
         away: f.away === true,
+        classId: f.classId,
+        hidden: this.views.get(f.id)?.hidden ?? false,
       })),
+      classPickerOpen: this.picker.isOpen,
       killFeed: this.killFeed.visible(performance.now() / 1000).map((l) => l.text),
       match: (() => {
         const m = this.session.match();
@@ -404,7 +461,6 @@ export class ArenaScene extends Phaser.Scene {
     return this.session.recording(note);
   }
 
-  /** Creates views for new fighters, removes views of fighters that left, and places every view. */
   /** Hit-stop, screen shake and sounds for this frame's events. */
   private react(playerId: string, nowMs: number): void {
     if (this.frame.events.length === 0) return;
@@ -421,7 +477,10 @@ export class ArenaScene extends Phaser.Scene {
     for (const sound of r.sounds) this.sfx.play(sound);
   }
 
-  /** `frozen` (hit-stop): views keep their on-screen positions but still show flashes and HP. */
+  /**
+   * Creates views for new fighters, removes views of fighters that left, and places every view.
+   * `frozen` (hit-stop): views keep their on-screen positions but still show flashes and HP.
+   */
   private syncViews(playerId: string, names: Record<string, string>, frozen = false): void {
     const seen = new Set<string>();
     for (const { f, x, y } of this.frame.fighters) {
@@ -464,7 +523,7 @@ export class ArenaScene extends Phaser.Scene {
     for (const { f } of this.frame.fighters) {
       if (f.id === playerId || !f.alive || f.away) continue;
       const v = this.views.get(f.id);
-      if (!v) continue;
+      if (!v || v.hidden) continue; // can't hover what you can't see
       const iso = worldToScreen(v.renderPos.x, v.renderPos.y);
       const g = isoToGame(iso.x, iso.y, cam);
       candidates.push({
@@ -495,12 +554,34 @@ export class ArenaScene extends Phaser.Scene {
     for (const { f } of this.frame.fighters) {
       if (f.id === playerId || !f.alive || f.away) continue;
       const v = this.views.get(f.id);
-      if (v) enemies.push(v.renderPos);
+      if (v && !v.hidden) enemies.push(v.renderPos);
     }
     return assistAim(me, screenDirToWorldAngle(stick.dx, stick.dy), enemies);
   }
 
-  private buildInput(keys: KeyState, aimAngle: number, attack: boolean): PlayerInput {
+  /** Stealthed fighters: see-through to themselves, invisible to everyone else. */
+  private applyStealth(playerId: string): void {
+    const t = this.frame.time;
+    for (const { f } of this.frame.fighters) {
+      const v = this.views.get(f.id);
+      if (!v) continue;
+      const stealthed = f.alive && t < (f.stealthUntil ?? -1);
+      v.setStealth(!stealthed ? 'none' : f.id === playerId ? 'self' : 'hidden');
+    }
+  }
+
+  private togglePicker(): void {
+    const me = this.session.me();
+    const midMatch = this.session.mode === 'online' && this.session.match()?.phase === 'playing';
+    this.picker.toggle(me?.classId ?? '', midMatch ? '比賽中：下次重生時換成新職業' : '立即生效');
+  }
+
+  private pickClass(c: ClassId): void {
+    rememberClass(c);
+    this.session.chooseClass(c);
+  }
+
+  private buildInput(keys: KeyState, aimAngle: number, attack: boolean, aimDist?: number): PlayerInput {
     this.seq += 1;
     return {
       seq: this.seq,
@@ -512,6 +593,9 @@ export class ArenaScene extends Phaser.Scene {
       attack,
       skill: keys.skill,
       dash: keys.dash,
+      ability: keys.ability,
+      ult: keys.ult,
+      ...(aimDist !== undefined ? { aimDist } : {}),
     };
   }
 
@@ -524,6 +608,7 @@ export class ArenaScene extends Phaser.Scene {
       } else if (e.type === 'attack') this.totals.attacks += 1;
       else if (e.type === 'slash') this.totals.slashes += 1;
       else if (e.type === 'dash') this.totals.dashes += 1;
+      else if (e.type === 'cast') this.totals.casts += 1;
     }
   }
 

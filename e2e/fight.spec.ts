@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { DEFAULT_CLASS, KITS } from '@arena/shared';
 import {
   fighterIn,
   freshRoom,
@@ -64,7 +65,7 @@ test.describe('Phase 4 authoritative combat', () => {
     // Bob comes back after 3 s at the spawn farthest from Alice (she stands near (3.5, 3.5)): (26.5, 26.5).
     await expect.poll(async () => (await snap(bob)).player?.alive, { timeout: 10_000 }).toBe(true);
     const back = (await snap(bob)).player!;
-    expect(back.hp).toBe(100);
+    expect(back.hp).toBe(KITS[DEFAULT_CLASS].maxHp); // full HP for the default class
     expect(Math.hypot(back.x - 26.5, back.y - 26.5)).toBeLessThan(0.5);
 
     await alice.context().close();

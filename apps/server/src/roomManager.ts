@@ -2,7 +2,13 @@
 // Public play: the first public room with a free slot, else a new one (r1, r2, …).
 // Private play (?room=name): the room with that name, opened on first use; nobody else lands there.
 
-import { createArenaMap, DEFAULT_MATCH_TIMINGS, type ArenaMap, type MatchTimings } from '@arena/shared';
+import {
+  createArenaMap,
+  DEFAULT_MATCH_TIMINGS,
+  type ArenaMap,
+  type MatchTimings,
+  type ClassId,
+} from '@arena/shared';
 import { Room, type ClientLink, type PlayerSlot } from './room';
 
 export interface Placement {
@@ -42,7 +48,13 @@ export class RoomManager {
    * Joins a public room, or the private room `roomName` (opening it with a `matchSeconds`-long match if
    * given). Throws RoomFullError if that room is full.
    */
-  join(name: string, link: ClientLink, roomName?: string, matchSeconds?: number): Placement {
+  join(
+    name: string,
+    link: ClientLink,
+    roomName?: string,
+    matchSeconds?: number,
+    classId?: ClassId,
+  ): Placement {
     if (roomName !== undefined) {
       let room = this.namedRooms.get(roomName);
       if (!room) {
@@ -50,14 +62,14 @@ export class RoomManager {
         this.namedRooms.set(roomName, room);
       }
       if (room.isFull) throw new RoomFullError(roomName);
-      return { room, slot: room.join(name, link) };
+      return { room, slot: room.join(name, link, classId) };
     }
     let room = [...this.publicRooms.values()].find((r) => !r.isFull);
     if (!room) {
       room = this.newRoom(`r${this.roomNumber++}`);
       this.publicRooms.set(room.id, room);
     }
-    return { room, slot: room.join(name, link) };
+    return { room, slot: room.join(name, link, classId) };
   }
 
   resume(token: string, link: ClientLink): Placement | null {

@@ -35,7 +35,8 @@ export class DebugOverlay {
     const help = document.createElement('div');
     help.id = 'controls-help';
     help.innerHTML =
-      '<b>WASD</b> move · <b>Mouse</b> aim · <b>LMB</b> missile · <b>Q</b> slash · <b>Space</b> dash · ' +
+      '<b>WASD</b> move · <b>Mouse</b> aim · <b>LMB</b> attack · <b>Q</b> <b>E</b> skills · <b>R</b> ultimate · ' +
+      '<b>Space</b> dash · <b>C</b> class · ' +
       '<b>Wheel</b> zoom · <b>0</b> reset zoom · ' +
       '<b>G</b> grid &amp; collision · <b>F3</b> / <b>`</b> debug panel';
     parent.appendChild(help);

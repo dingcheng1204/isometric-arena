@@ -3,12 +3,14 @@
 import {
   createInputRecorder,
   createTrainingWorld,
+  setClass,
   findFighter,
   SIM_DT,
   SIM_HZ,
   stepWorld,
   type ArenaMap,
   type CombatEvent,
+  type ClassId,
   type CombatWorld,
   type Fighter,
   type InputRecorder,
@@ -19,6 +21,8 @@ import { RECORDING_SEGMENT_SECONDS } from '../config/gameConfig';
 import type { Frame, GameSession, SessionStatus } from './types';
 
 export const LOCAL_PLAYER_ID = 'p1';
+
+const newRecorder = (): InputRecorder => createInputRecorder(SIM_DT, RECORDING_SEGMENT_SECONDS * SIM_HZ);
 
 const NAMES: Record<string, string> = {
   [LOCAL_PLAYER_ID]: 'You',
@@ -31,11 +35,23 @@ export class LocalSession implements GameSession {
   readonly mode = 'offline' as const;
   /** Exposed for tests (read through window.__arena only). */
   readonly world: CombatWorld;
-  private readonly recorder: InputRecorder = createInputRecorder(SIM_DT, RECORDING_SEGMENT_SECONDS * SIM_HZ);
+  private recorder: InputRecorder = newRecorder();
   private events: CombatEvent[] = [];
 
-  constructor(private readonly map: ArenaMap) {
+  constructor(
+    private readonly map: ArenaMap,
+    classId?: ClassId,
+  ) {
     this.world = createTrainingWorld(map, LOCAL_PLAYER_ID);
+    if (classId) setClass(this.world, LOCAL_PLAYER_ID, classId, true);
+  }
+
+  chooseClass(classId: ClassId): void {
+    setClass(this.world, LOCAL_PLAYER_ID, classId, true);
+    this.events.push(...this.world.events.filter((e) => e.type === 'classChange'));
+    // A recording replays inputs from a saved world; a class swapped in between would break that, so the
+    // recording starts over with the new class.
+    this.recorder = newRecorder();
   }
 
   playerId(): string {
@@ -89,6 +105,7 @@ export class LocalSession implements GameSession {
         x: p.prevX + (p.x - p.prevX) * alpha,
         y: p.prevY + (p.y - p.prevY) * alpha,
         radius: p.radius,
+        skill: p.skill,
       })),
       events,
     };

@@ -34,6 +34,7 @@ export interface RenderProjectile {
   x: number;
   y: number;
   radius: number;
+  skill?: string;
 }
 
 export interface NetFrame {
@@ -209,6 +210,7 @@ export class NetModel {
           x: p.x + p.vx * fly,
           y: p.y + p.vy * fly,
           radius: p.radius,
+          skill: p.skill,
         });
       }
     }

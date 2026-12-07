@@ -53,6 +53,8 @@ export const KNOCKBACK = {
   slash: 9,
   seconds: 0.15,
   friction: 25,
+  /** Speed cap while staggered: at least the strongest shove of any skill (see classConfig). */
+  maxShove: 12,
 } as const;
 
 /** Training turret: shoots slow, dodgeable missiles at the nearest player in range. */

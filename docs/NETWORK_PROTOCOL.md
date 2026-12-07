@@ -31,11 +31,12 @@ Own Node.js + `ws` server (`apps/server`), server-authoritative. Types, limits a
 
 ## Client → server
 
-| Type    | Payload                                                                                            | Notes                                                                                                            |
-| ------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `hello` | `{ protocol, name, resumeToken?, room?, matchSeconds? }`                                           | name sanitised, ≤ 16 chars; `room` private room; `matchSeconds` (30–600) its match length if this hello opens it |
-| `input` | `{ inputs: PlayerInput[] }` — each `{ seq, up, down, left, right, aimAngle, attack, skill, dash }` | ≤ 30 per message; one per sim step                                                                               |
-| `ping`  | `{ clientTime }`                                                                                   |                                                                                                                  |
+| Type    | Payload                                                                                                                      | Notes                                                                                                                                                                       |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello` | `{ protocol, name, resumeToken?, room?, matchSeconds?, classId? }`                                                           | name sanitised, ≤ 16 chars; `room` private room; `matchSeconds` (30–600) its match length if this hello opens it; `classId` knight / ranger / mage / rogue (default ranger) |
+| `input` | `{ inputs: PlayerInput[] }` — each `{ seq, up, down, left, right, aimAngle, attack, skill, dash, ability?, ult?, aimDist? }` | ≤ 30 per message; one per sim step. `ability` = E, `ult` = R, `aimDist` = tiles to the aimed point (capped at 20)                                                           |
+| `class` | `{ classId }`                                                                                                                | Phase 6b: switch class — at once outside a running match, otherwise at the player's next respawn                                                                            |
+| `ping`  | `{ clientTime }`                                                                                                             |                                                                                                                                                                             |
 
 Inputs are validated field by field (`parseInput`); unknown fields are dropped, bad messages counted (20 →
 disconnect). Messages are capped at 8 KB.
