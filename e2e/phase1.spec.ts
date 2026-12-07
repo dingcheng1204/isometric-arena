@@ -84,7 +84,7 @@ test.describe('Phase 1 sandbox', () => {
       const s = await snap(page);
       return Math.hypot(s.player.vx, s.player.vy);
     };
-    const MAX_SPEED = 4.5; // PLAYER_MOVEMENT.maxSpeed
+    const MAX_SPEED = 5.6; // PLAYER_MOVEMENT.maxSpeed
     // Opposite pairs back to back, so the player returns near the spawn and never reaches a wall.
     // Expected world directions: screen dir (sx, sy) → world (sx/64 + sy/32, sy/32 − sx/64), normalized.
     const dirs: Array<[string, string[], number, number]> = [

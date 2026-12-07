@@ -15,6 +15,8 @@ import {
 // point all come from the server and both browsers agree on them.
 
 onlineSpec();
+// Skip when the deployed server runs other gameplay tuning (a PR preview before the server deploys).
+test.beforeEach(async () => requireServerFeatures());
 
 const fighter = fighterIn;
 

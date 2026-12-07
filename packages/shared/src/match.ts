@@ -149,6 +149,7 @@ export function resetForMatch(world: CombatWorld, map: ArenaMap): void {
       cast: null,
       dash: null,
       invulnerableUntil: now + SPAWN_PROTECTION_SECONDS,
+      staggerUntil: -1,
       lastHitAt: -1,
       kills: 0,
       deaths: 0,

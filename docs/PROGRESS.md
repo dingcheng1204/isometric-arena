@@ -167,6 +167,32 @@ Load test on the deployed server (Render free, via the **Load test (bots)** work
 
 Tests: 171 unit tests, 16 browser tests.
 
+## Phase 6a — Game feel ✅
+
+Speed and impact first, before classes and art (the player's top priority: 遊玩性, 速度感, 招式帥氣).
+
+- [x] Tuning (`packages/shared`, before → after): walk speed 4.5 → 5.6 tiles/s; acceleration / deceleration
+      40 / 30 → 70 / 60 (snappier start and stop); dash 18 tiles/s × 0.16 s → 24 × 0.18 (≈2.9 → 4.3 tiles),
+      cooldown 2 → 1.2 s; missile speed 12 → 18 tiles/s, interval 0.4 → 0.3 s, lifetime 0.8 → 0.55 s (range
+      ≈9.6 → 9.9 tiles); slash wind-up 0.3 → 0.2 s, cooldown 3 → 2.5 s
+- [x] Knockback (shared rules, so the server decides it): a slash shoves players ~1.2 tiles, a missile
+      nudges ~0.2; a brief stagger (0.15 s) ignores movement keys while the shove bleeds off. Dummies and
+      turrets stay put
+- [x] Client feel (`apps/web/src/game/feel/`, pure rules unit-tested in `feelRules.test.ts`): hit-stop
+      (45 ms landing a missile, 70 ms a slash, 65 ms getting hit, 110 ms a kill — visual only, the simulation
+      keeps running); screen shake on getting hit, landing a slash, a kill, dying; white additive hit flash with
+      a pop; hit sparks; death burst with a ring; tapering projectile trails; cyan dash afterimages; a
+      sweeping bright edge on the slash
+- [x] Original synthesized sound (WebAudio, no files): shoot, hit, hurt, slash, dash, kill, death; others'
+      sounds only within 12 tiles; M mutes (remembered per browser, 🔇 badge)
+- [x] `SERVER_FEATURES` gains `tuning-v2`: online e2e skips on a web preview whose server still runs the old
+      numbers (client and server must predict with the same tuning)
+- [x] e2e `feel.spec.ts`: hit-stop + sparks on hits, shake on the kill, sounds play, dash afterimages, M mute
+      survives a reload
+
+Tests: 183 unit tests, 19 browser tests.
+
 ## Next: Phase 6 — Characters & content
 
-4 classes × 3 skills, real original pixel art, telegraphs, final map, HUD, audio.
+4 classes × 3 skills (騎士 / 遊俠 / 法師 / 盜賊: LMB, Q, E, R ultimate charged by damage, class dash on
+Space; E and R buttons on mobile), then real original pixel art in the approved v2/v3 style, final map.

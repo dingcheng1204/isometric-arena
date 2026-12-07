@@ -497,3 +497,20 @@ body.touch #touch-controls {
     transform: rotate(-90deg);
   }
 }
+
+/* Sound muted (M toggles). */
+.mute-badge {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(10, 12, 18, 0.7);
+  color: #d8dce6;
+  font: 12px monospace;
+  pointer-events: none;
+  z-index: 20;
+}
+.mute-badge[hidden] {
+  display: none;
+}

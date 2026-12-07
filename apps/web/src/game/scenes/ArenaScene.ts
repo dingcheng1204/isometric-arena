@@ -20,6 +20,8 @@ import {
   type Recording,
 } from '@arena/shared';
 import { CameraController } from '../camera/CameraController';
+import { reactTo } from '../feel/feelRules';
+import { Sfx } from '../feel/Sfx';
 import { clientToGame, isoToGame } from '../camera/viewport';
 import { COLORS, DEBUG } from '../config/gameConfig';
 import { FighterView } from '../entities/FighterView';
@@ -96,6 +98,19 @@ export interface ArenaSnapshot {
   playerDepth: number;
   /** Totals since the page loaded, from simulation events. */
   totals: { hits: number; deaths: number; attacks: number; slashes: number; dashes: number };
+  /** Game feel since the page loaded: hit-stops and shakes started, sounds played, effects alive now. */
+  feel: {
+    muted: boolean;
+    hitStops: number;
+    frozen: boolean;
+    shakes: number;
+    shaking: boolean;
+    sounds: number;
+    bursts: number;
+    ghosts: number;
+    /** Dash afterimages drawn since the page loaded. */
+    ghostsMade: number;
+  };
   /** Online only: last reconciliation correction (tiles), inputs in flight, last ack, round trip. */
   net: { correction: number; pending: number; ackSeq: number; rttMs: number | null } | null;
 }
@@ -131,6 +146,11 @@ export class ArenaScene extends Phaser.Scene {
   private hoverTargetId: string | null = null;
   private aimAngle: number | null = null;
   private readonly totals = { hits: 0, deaths: 0, attacks: 0, slashes: 0, dashes: 0 };
+  private sfx!: Sfx;
+  private muteBadge!: HTMLDivElement;
+  /** Hit-stop: fighters and projectiles stay put on screen until this time (performance.now ms). */
+  private freezeUntilMs = 0;
+  private readonly feelCounts = { hitStops: 0, shakes: 0 };
 
   constructor() {
     super('arena');
@@ -166,8 +186,20 @@ export class ArenaScene extends Phaser.Scene {
 
     this.setDebugGeometry(false);
     this.input.keyboard?.on('keydown-G', () => this.setDebugGeometry(!this.debugGeometry));
+    this.sfx = new Sfx();
+    this.muteBadge = document.createElement('div');
+    this.muteBadge.className = 'mute-badge';
+    this.muteBadge.textContent = '🔇 M';
+    this.muteBadge.title = 'Sound off — press M';
+    document.body.appendChild(this.muteBadge);
+    this.muteBadge.hidden = !this.sfx.muted;
+    this.input.keyboard?.on('keydown-M', () => {
+      this.muteBadge.hidden = !this.sfx.toggleMute();
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.pointer.destroy();
+      this.sfx.destroy();
+      this.muteBadge.remove();
       this.session.destroy();
       this.matchHud.destroy();
       this.touch?.destroy();
@@ -214,8 +246,11 @@ export class ArenaScene extends Phaser.Scene {
 
     this.frame = this.session.frame(performance.now() / 1000, alpha, deltaMs / 1000);
     const names = this.session.names();
-    this.syncViews(playerId, names);
-    this.projectiles.sync(this.frame.projectiles, playerId);
+    const nowMs = performance.now();
+    this.react(playerId, nowMs);
+    const frozen = nowMs < this.freezeUntilMs;
+    this.syncViews(playerId, names, frozen);
+    this.projectiles.sync(this.frame.projectiles, playerId, frozen);
 
     const myView = this.views.get(playerId);
     if (myView) {
@@ -225,7 +260,7 @@ export class ArenaScene extends Phaser.Scene {
         this.camera.snapTo(iso.x, iso.y);
         this.cameraPlaced = true;
       } else {
-        this.camera.update(iso.x, iso.y, deltaMs / 1000);
+        this.camera.update(iso.x, iso.y, deltaMs / 1000, nowMs);
       }
     }
 
@@ -342,6 +377,15 @@ export class ArenaScene extends Phaser.Scene {
       zoom: this.camera.cam.zoom,
       playerDepth: this.views.get(playerId)?.container.depth ?? 0,
       totals: { ...this.totals },
+      feel: {
+        muted: this.sfx.muted,
+        hitStops: this.feelCounts.hitStops,
+        frozen: performance.now() < this.freezeUntilMs,
+        shakes: this.feelCounts.shakes,
+        shaking: this.camera.shaking,
+        sounds: this.sfx.played,
+        ...this.effects.active,
+      },
       net: this.session.mode === 'online' ? (this.session as NetSession).netStats() : null,
     };
   }
@@ -361,7 +405,24 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   /** Creates views for new fighters, removes views of fighters that left, and places every view. */
-  private syncViews(playerId: string, names: Record<string, string>): void {
+  /** Hit-stop, screen shake and sounds for this frame's events. */
+  private react(playerId: string, nowMs: number): void {
+    if (this.frame.events.length === 0) return;
+    const byId = new Map(this.frame.fighters.map(({ f, x, y }) => [f.id, { x, y }]));
+    const r = reactTo(this.frame.events, playerId, (id) => byId.get(id));
+    if (r.hitStopMs > 0) {
+      this.freezeUntilMs = Math.max(this.freezeUntilMs, nowMs + r.hitStopMs);
+      this.feelCounts.hitStops += 1;
+    }
+    if (r.shake) {
+      this.camera.shake(r.shake.amp, r.shake.ms, nowMs);
+      this.feelCounts.shakes += 1;
+    }
+    for (const sound of r.sounds) this.sfx.play(sound);
+  }
+
+  /** `frozen` (hit-stop): views keep their on-screen positions but still show flashes and HP. */
+  private syncViews(playerId: string, names: Record<string, string>, frozen = false): void {
     const seen = new Set<string>();
     for (const { f, x, y } of this.frame.fighters) {
       seen.add(f.id);
@@ -371,7 +432,8 @@ export class ArenaScene extends Phaser.Scene {
         v.setCollisionVisible(this.debugGeometry);
         this.views.set(f.id, v);
       }
-      v.sync(f, x, y, this.frame.time);
+      if (frozen) v.sync(f, v.renderPos.x, v.renderPos.y, this.frame.time);
+      else v.sync(f, x, y, this.frame.time);
       const label = this.session.mode === 'online' && f.kind === 'player' ? (names[f.id] ?? '') : '';
       v.setName(label && f.away ? `${label} (away)` : label);
     }

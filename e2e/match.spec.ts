@@ -16,6 +16,8 @@ import {
 // agree in both browsers, and the next match starting with fresh scores.
 
 onlineSpec();
+// Skip when the deployed server runs other gameplay tuning (a PR preview before the server deploys).
+test.beforeEach(async () => requireServerFeatures());
 
 const MATCH_SECONDS = 30; // the shortest a private room allows
 

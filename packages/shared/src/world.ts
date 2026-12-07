@@ -17,10 +17,11 @@ import {
   SLASH_SKILL,
   SPAWN_PROTECTION_SECONDS,
   TURRET,
+  KNOCKBACK,
 } from './combatConfig';
 import { PLAYER_MOVEMENT } from './constants';
 import { inSector, segmentCircleHit, triangleWave } from './geometry';
-import { keysToWorldDir, NO_INPUT, type PlayerInput } from './input';
+import { keysToWorldDir, NO_INPUT, type PlayerInput, NO_KEYS } from './input';
 import { isBlocked, type ArenaMap } from './map';
 import { stepMovement } from './movement';
 
@@ -68,6 +69,8 @@ export interface Fighter {
   deaths: number;
   damageDealt: number;
   patrol: Patrol | null;
+  /** Knocked back until this world time: movement keys do nothing (missing in old recordings = never). */
+  staggerUntil: number;
   /**
    * Disconnected but still in the room (resume grace): can't be hit, targeted or damaged, and doesn't act.
    * Missing in recordings made before Phase 4, which reads as false.
@@ -154,6 +157,7 @@ export function createFighter(spec: FighterSpec): Fighter {
     deaths: 0,
     damageDealt: 0,
     patrol: spec.patrol ?? null,
+    staggerUntil: -1,
     away: false,
   };
 }
@@ -255,8 +259,18 @@ export function applyDamage(
   target: Fighter,
   source: Fighter | undefined,
   damage: number,
+  /** Shove direction (any length) and speed, tiles/s; players only. */
+  knock?: { dx: number; dy: number; speed: number },
 ): boolean {
   if (!isTargetable(target) || isInvulnerable(world, target) || damage <= 0) return false;
+  if (knock && target.kind === 'player') {
+    const len = Math.hypot(knock.dx, knock.dy);
+    if (len > 1e-9) {
+      target.vx = (knock.dx / len) * knock.speed;
+      target.vy = (knock.dy / len) * knock.speed;
+      target.staggerUntil = world.time + KNOCKBACK.seconds;
+    }
+  }
   const dealt = Math.min(damage, target.hp);
   target.hp -= dealt;
   target.lastHitAt = world.time;
@@ -335,7 +349,8 @@ function resolveSlash(world: CombatWorld, caster: Fighter, angle: number): void 
   for (const t of world.fighters) {
     if (t === caster || !isTargetable(t)) continue;
     if (inSector(caster.x, caster.y, SLASH_SKILL.range + t.radius, angle, SLASH_SKILL.arc, t.x, t.y)) {
-      if (applyDamage(world, t, caster, SLASH_SKILL.damage)) hits += 1;
+      const knock = { dx: t.x - caster.x, dy: t.y - caster.y, speed: KNOCKBACK.slash };
+      if (applyDamage(world, t, caster, SLASH_SKILL.damage, knock)) hits += 1;
     }
   }
   world.events.push({ type: 'slash', fighterId: caster.id, angle, hits });
@@ -410,10 +425,18 @@ export function applyPlayerStep(
     return;
   }
 
-  const config = f.cast
-    ? { ...PLAYER_MOVEMENT, maxSpeed: PLAYER_MOVEMENT.maxSpeed * SLASH_SKILL.windupMoveFactor }
-    : PLAYER_MOVEMENT;
-  const next = stepMovement(f, input, dt, map, config, f.radius);
+  const staggered = t < (f.staggerUntil ?? -1);
+  const config = staggered
+    ? // the shove may be faster than walking: lift the speed cap while it bleeds off
+      {
+        ...PLAYER_MOVEMENT,
+        maxSpeed: Math.max(KNOCKBACK.slash, KNOCKBACK.projectile),
+        deceleration: KNOCKBACK.friction,
+      }
+    : f.cast
+      ? { ...PLAYER_MOVEMENT, maxSpeed: PLAYER_MOVEMENT.maxSpeed * SLASH_SKILL.windupMoveFactor }
+      : PLAYER_MOVEMENT;
+  const next = stepMovement(f, staggered ? NO_KEYS : input, dt, map, config, f.radius);
   f.x = next.x;
   f.y = next.y;
   f.vx = next.vx;
@@ -505,7 +528,7 @@ function stepProjectile(
     if (hit) {
       pr.x = x0 + (x1 - x0) * hitT;
       pr.y = y0 + (y1 - y0) * hitT;
-      applyDamage(world, hit, owner, pr.damage);
+      applyDamage(world, hit, owner, pr.damage, { dx: pr.vx, dy: pr.vy, speed: KNOCKBACK.projectile });
       return 'hit';
     }
 
