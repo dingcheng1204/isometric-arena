@@ -192,7 +192,35 @@ Speed and impact first, before classes and art (the player's top priority: 遊�
 
 Tests: 183 unit tests, 19 browser tests.
 
-## Next: Phase 6 — Characters & content
+## Phase 6b — Classes ✅
 
-4 classes × 3 skills (騎士 / 遊俠 / 法師 / 盜賊: LMB, Q, E, R ultimate charged by damage, class dash on
-Space; E and R buttons on mobile), then real original pixel art in the approved v2/v3 style, final map.
+- [x] Four classes as data (`packages/shared/src/classConfig.ts`): basic attack (LMB), Q, E, ultimate R and
+      a class dash (Space). HP / speed: 騎士 130 / 95%, 遊俠 90 / 105%, 法師 85 / 95%, 盜賊 95 / 112%
+  - 騎士: 劍擊 (wide melee), 旋風斬 (spin), 盾衝 (charge that hits), 裂地斬 (6-tile line), 肩撞衝鋒
+  - 遊俠: arrows, 貫穿射擊 (piercing), 箭雨 (zone at the cursor), 狂嵐連射 (3 s triple, faster), 後翻跳
+  - 法師: missiles, 閃現 (blink to the cursor, walls stop it), 冰環 (damage + 50% slow), 奧術隕星
+    (55 damage at the cursor after 1 s), 瞬間滑行
+  - 盜賊: daggers, 影步 (behind the enemy near the cursor, next hit ×2), 飛刀扇 (5 knives), 千刃 (1.5 s
+    blade storm), 隱身衝刺 (1.5 s stealth: hidden from enemies and turrets, attacking reveals)
+- [x] Ultimate charge: 0.8 per damage dealt + 1.2 / s (ultimates don't charge themselves); offline training
+      charges 15× faster so ultimates can be tried
+- [x] Class choice: picker (C, or the 職業 button on phones; 1–4 keys), remembered per browser, `?class=` in
+      the URL; offered on a first visit. Online: switch at once outside a running match, otherwise at the next
+      respawn (`class` message, `hello.classId`); the original kit is the hidden `classic` class, so old
+      recordings replay unchanged
+- [x] Client: HUD with the class's five slots and an ultimate meter, mobile E / R (charge ring) buttons,
+      telegraphs and effects for every skill shape (sector, circle, line, zone markers with a falling meteor,
+      blink streaks, blade storm, frost / frenzy / empowered auras), pointed arrows and knives, placeholder
+      sprite per class (sword & shield, bow, staff & hat, hood & daggers), new sounds (blink, boom, ultimate)
+- [x] Bots play every class (melee classes close in; skills used within reach); the 8-bot full match runs
+      two of each
+- [x] Tests: every skill of every class, class switching, ultimate charge, prediction = server for blinks
+      and dashes, protocol validation; e2e `classes.spec.ts` (picker, all Q / E / R, meteor hits, stealth;
+      online class sync and stealth hiding)
+
+Tests: 221 unit tests, 27 browser tests.
+
+## Next: Phase 6c — Art & map
+
+Real original pixel art in the approved v2/v3 style (8 directions, attack swings, skill effects), final map.
+Then balance from playtesting.

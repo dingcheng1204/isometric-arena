@@ -89,6 +89,19 @@ export class Sfx {
         this.tone('square', 990, 990, t + 0.08, 0.12, 0.16);
         this.tone('sine', 1320, 1320, t + 0.08, 0.2, 0.12);
         break;
+      case 'blink':
+        this.sweep(t, 0.12, 4000, 900, 0.4);
+        this.tone('sine', 1200, 2400, t, 0.1, 0.12);
+        break;
+      case 'boom':
+        this.burst(t, 0.45, 700, 0.75);
+        this.tone('sine', 120, 40, t, 0.4, 0.5);
+        break;
+      case 'ult':
+        this.tone('sawtooth', 220, 880, t, 0.35, 0.16);
+        this.tone('square', 330, 1320, t + 0.05, 0.3, 0.1);
+        this.sweep(t, 0.35, 400, 6000, 0.35);
+        break;
       case 'death':
         this.tone('sawtooth', 440, 55, t, 0.6, 0.3);
         this.burst(t, 0.3, 500, 0.4);

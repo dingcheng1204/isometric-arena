@@ -23,6 +23,8 @@ export interface OnlineSnap {
     kills: number;
     deaths: number;
     away: boolean;
+    classId?: string;
+    hidden?: boolean;
   }>;
   names: Record<string, string>;
   hoverTargetId: string | null;
@@ -67,8 +69,11 @@ export function healthUrl(wsUrl: string): string {
 
 let features: Promise<string[]> | null = null;
 
-/** Gameplay tuning this build predicts with (see SERVER_FEATURES). */
-const CURRENT_TUNING: ServerFeature = 'tuning-v2';
+/**
+ * Gameplay rules this build predicts with (see SERVER_FEATURES): the newest such feature. `classes`
+ * (Phase 6b) came after `tuning-v2`, so a server that has it has both.
+ */
+const CURRENT_TUNING: ServerFeature = 'classes';
 
 /**
  * Skips the current test when the live game server doesn't have these features yet. That happens on a web
@@ -108,11 +113,13 @@ export async function joinAs(
   name: string,
   room: string,
   matchSeconds?: number,
+  /** Extra query string, e.g. "&class=rogue". */
+  extra = '',
 ): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
   const match = matchSeconds ? `&match=${matchSeconds}` : '';
-  await page.goto(`/?server=${encodeURIComponent(serverUrl)}&name=${name}&room=${room}${match}`);
+  await page.goto(`/?server=${encodeURIComponent(serverUrl)}&name=${name}&room=${room}${match}${extra}`);
   await expect.poll(async () => (await snap(page)).status, { timeout: joinTimeout }).toBe('online');
   return page;
 }

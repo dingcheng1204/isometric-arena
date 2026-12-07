@@ -420,6 +420,35 @@ body.touch #touch-controls {
   bottom: calc(max(20px, env(safe-area-inset-bottom)) + 76px);
 }
 
+#touch-controls .btn.ability {
+  right: calc(max(16px, env(safe-area-inset-right)) + 168px);
+  bottom: max(20px, env(safe-area-inset-bottom));
+}
+
+/* Ultimate: a ring that fills with charge, glowing when ready. */
+#touch-controls .btn.ult {
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 152px);
+  background:
+    radial-gradient(circle, rgba(10, 12, 18, 0.75) 58%, transparent 60%),
+    conic-gradient(rgba(255, 196, 64, 0.9) var(--charge, 0%), rgba(255, 255, 255, 0.12) 0);
+}
+
+#touch-controls .btn.ult[data-ready='true'] {
+  opacity: 1;
+  border-color: #ffd05c;
+  box-shadow: 0 0 14px rgba(255, 208, 92, 0.8);
+}
+
+#touch-controls .btn.class-pick {
+  right: max(10px, env(safe-area-inset-right));
+  top: 112px;
+  width: 54px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
 #touch-controls .btn.scores {
   right: max(10px, env(safe-area-inset-right));
   top: 76px;
@@ -513,4 +542,138 @@ body.touch #touch-controls {
 }
 .mute-badge[hidden] {
   display: none;
+}
+
+/* Phase 6b: class line above the HP bar, ultimate slot. */
+#hud .class-line {
+  font-size: 12px;
+  color: #cfd5e2;
+  text-shadow: 0 1px 2px #000;
+  margin-bottom: 3px;
+  text-align: center;
+}
+
+#hud .slot.ult.ready {
+  border-color: #ffc440;
+  box-shadow: 0 0 10px rgba(255, 196, 64, 0.8);
+}
+
+#hud .slot[hidden] {
+  display: none;
+}
+
+/* Class picker. */
+#class-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(8, 10, 16, 0.78);
+  color: #e6e8ee;
+  font:
+    13px system-ui,
+    sans-serif;
+}
+
+#class-picker[hidden] {
+  display: none;
+}
+
+#class-picker h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+#class-picker .note {
+  font-size: 12px;
+  color: #aeb4c2;
+}
+
+#class-picker .cards {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 980px;
+  padding: 0 12px;
+}
+
+#class-picker .card {
+  width: 210px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  background: rgba(20, 24, 34, 0.95);
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+#class-picker .card:hover,
+#class-picker .card.current {
+  border-color: var(--accent, #ffe08a);
+}
+
+#class-picker .card .head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+#class-picker .card .swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+#class-picker .card .name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+#class-picker .card .key {
+  margin-left: auto;
+  color: #ffe08a;
+  font-weight: 700;
+}
+
+#class-picker .card .role,
+#class-picker .card .stats {
+  font-size: 12px;
+  color: #aeb4c2;
+}
+
+#class-picker .card ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+#class-picker .card li b {
+  display: inline-block;
+  min-width: 42px;
+  color: #ffe08a;
+}
+
+@media (max-height: 500px) {
+  #class-picker .card {
+    width: 168px;
+    padding: 8px;
+  }
+  #class-picker .card ul {
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  #class-picker h2 {
+    font-size: 16px;
+  }
 }

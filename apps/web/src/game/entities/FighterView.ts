@@ -3,7 +3,8 @@
 // anchor), and everything is drawn upward from there.
 
 import Phaser from 'phaser';
-import { worldToScreen, type Fighter } from '@arena/shared';
+import { CLASS_INFO } from '../classes/classInfo';
+import { isClassId, worldToScreen, type Fighter } from '@arena/shared';
 import { COLORS, COMBAT_FX, FEEL, AWAY_ALPHA } from '../config/gameConfig';
 import { circleEllipseSize, drawIsoBox, fillPolygon } from '../isometric/isoShapes';
 import { applyDepth } from '../systems/depthSort';
@@ -20,8 +21,11 @@ export class FighterView {
   private readonly collisionOutline: Phaser.GameObjects.Ellipse;
   private readonly respawnText: Phaser.GameObjects.Text;
   private readonly nameText: Phaser.GameObjects.Text;
+  private readonly aura: Phaser.GameObjects.Graphics;
   private facingLeft = false;
   private lastHp = -1;
+  private drawnClass = '';
+  private hiddenNow = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -41,8 +45,9 @@ export class FighterView {
       .ellipse(0, 0, size.width, size.height)
       .setStrokeStyle(1, COLORS.collision, 0.9)
       .setVisible(false);
+    this.aura = scene.add.graphics();
     this.body = scene.add.graphics();
-    if (kind === 'player') drawPlayer(this.body);
+    if (kind === 'player') drawPlayer(this.body, 'classic');
     else if (kind === 'dummy') drawDummy(this.body);
     else drawTurret(this.body);
     this.hpBar = scene.add.graphics();
@@ -66,6 +71,7 @@ export class FighterView {
     this.container = scene.add.container(0, 0, [
       shadow,
       this.collisionOutline,
+      this.aura,
       this.body,
       this.hpBar,
       this.respawnText,
@@ -84,6 +90,12 @@ export class FighterView {
     this.container.setPosition(p.x, p.y);
     applyDepth(this.container, this.renderPos.x, this.renderPos.y);
     this.container.setAlpha(f.away ? AWAY_ALPHA : 1);
+    if (f.kind === 'player' && f.classId !== this.drawnClass) {
+      this.drawnClass = f.classId;
+      this.body.clear();
+      drawPlayer(this.body, f.classId);
+    }
+    this.drawAura(f, worldTime);
 
     if (!f.alive) {
       this.body.setAlpha(0.25);
@@ -106,6 +118,54 @@ export class FighterView {
     if (f.hp !== this.lastHp) {
       this.lastHp = f.hp;
       this.drawHpBar(f.hp / f.maxHp);
+    }
+  }
+
+  /**
+   * Stealth: `self` — you, see-through; `hidden` — an enemy you can't see (whole view hidden, HP bar and
+   * name included); `none` — normal.
+   */
+  setStealth(mode: 'none' | 'self' | 'hidden'): void {
+    const hide = mode === 'hidden';
+    if (hide !== this.hiddenNow) {
+      this.hiddenNow = hide;
+      this.container.setVisible(!hide);
+    }
+    if (mode === 'self') this.body.setAlpha(0.35);
+  }
+
+  get hidden(): boolean {
+    return this.hiddenNow;
+  }
+
+  /** Status rings under the feet: slowed (icy), frenzy (green), blade storm (spinning blades), empowered. */
+  private drawAura(f: Fighter, t: number): void {
+    const g = this.aura;
+    g.clear();
+    if (!f.alive) return;
+    if (t < (f.slowUntil ?? -1)) {
+      g.lineStyle(2, 0x9fe3ff, 0.9);
+      g.strokeEllipse(0, 0, 34, 15);
+      g.fillStyle(0x9fe3ff, 0.18);
+      g.fillEllipse(0, 0, 34, 15);
+    }
+    if (t < (f.rapidUntil ?? -1)) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 18);
+      g.lineStyle(2, 0x7dffa0, 0.5 + 0.4 * pulse);
+      g.strokeEllipse(0, 0, 38 + 4 * pulse, 17 + 2 * pulse);
+    }
+    if (t < (f.empoweredUntil ?? -1)) {
+      g.fillStyle(0xd06bff, 0.9);
+      g.fillCircle(9, -36 + Math.sin(t * 10) * 2, 2.5);
+    }
+    if (t < (f.stormUntil ?? -1)) {
+      g.lineStyle(2, 0xe0e6f0, 0.9);
+      for (let i = 0; i < 6; i++) {
+        const a = t * 14 + (i * Math.PI) / 3;
+        const x = Math.cos(a) * 30;
+        const y = Math.sin(a) * 14;
+        g.lineBetween(x, y - 10, x + Math.cos(a + 1.4) * 8, y - 10 + Math.sin(a + 1.4) * 4);
+      }
     }
   }
 
@@ -146,8 +206,15 @@ export class FighterView {
 }
 
 /** A chunky placeholder knight, ~40 px tall, feet at (0, 0). */
-function drawPlayer(g: Phaser.GameObjects.Graphics): void {
+/**
+ * Placeholder fighter, a different silhouette per class (cape colour + weapon) until the real pixel art
+ * (Phase 6c). Feet at (0, 0), drawn upward.
+ */
+function drawPlayer(g: Phaser.GameObjects.Graphics, classId: string): void {
   const c = COLORS.player;
+  const info = isClassId(classId) ? CLASS_INFO[classId] : null;
+  const cape = info?.color ?? c.cape;
+  const accent = info?.accent ?? c.body;
   fillPolygon(
     g,
     [
@@ -156,12 +223,15 @@ function drawPlayer(g: Phaser.GameObjects.Graphics): void {
       { x: 8, y: -6 },
       { x: -12, y: -6 },
     ],
-    c.cape,
+    cape,
   );
   g.fillStyle(c.bodyShade, 1);
   g.fillRect(-6, -10, 5, 10);
   g.fillRect(1, -10, 5, 10);
-  g.fillStyle(c.body, 1);
+  g.fillStyle(
+    classId === 'knight' ? c.body : classId === 'rogue' ? 0x3a3f4c : classId === 'mage' ? 0x5b3a9a : c.body,
+    1,
+  );
   g.fillRect(-8, -26, 16, 17);
   g.fillStyle(c.bodyShade, 1);
   g.fillRect(2, -26, 6, 17);
@@ -175,6 +245,65 @@ function drawPlayer(g: Phaser.GameObjects.Graphics): void {
   g.lineStyle(1, c.outline, 0.8);
   g.strokeRect(-8, -26, 16, 17);
   g.strokeRect(-6, -38, 12, 12);
+
+  switch (classId) {
+    case 'knight': // helmet crest, sword up on the right, round shield on the left
+      g.fillStyle(accent, 1);
+      g.fillRect(-7, -42, 14, 5);
+      g.fillStyle(0xd8402e, 1);
+      g.fillRect(-1, -47, 3, 6);
+      g.fillStyle(0xe8ecf2, 1);
+      g.fillRect(10, -40, 3, 24);
+      g.fillStyle(0x8a6a3a, 1);
+      g.fillRect(8, -17, 7, 3);
+      g.fillStyle(cape, 1);
+      g.fillCircle(-11, -18, 7);
+      g.lineStyle(2, accent, 1);
+      g.strokeCircle(-11, -18, 7);
+      break;
+    case 'ranger': // hood, bow on the left, quiver
+      g.fillStyle(cape, 1);
+      g.fillRect(-7, -42, 14, 6);
+      g.fillRect(-8, -38, 3, 8);
+      g.lineStyle(2, accent, 1);
+      g.beginPath();
+      g.arc(-10, -20, 13, -1.25, 1.25, false);
+      g.strokePath();
+      g.lineStyle(1, 0xf0f0f0, 0.9);
+      g.lineBetween(-5, -32, -5, -8);
+      g.fillStyle(0x7a5232, 1);
+      g.fillRect(6, -34, 4, 14);
+      break;
+    case 'mage': // pointed hat, staff with a glowing orb
+      fillPolygon(
+        g,
+        [
+          { x: -10, y: -38 },
+          { x: 10, y: -38 },
+          { x: 2, y: -56 },
+        ],
+        cape,
+      );
+      g.fillStyle(0x7a5232, 1);
+      g.fillRect(11, -44, 3, 40);
+      g.fillStyle(accent, 1);
+      g.fillCircle(12.5, -46, 4);
+      g.fillStyle(0xffffff, 0.8);
+      g.fillCircle(11.5, -47, 1.5);
+      break;
+    case 'rogue': // hood and scarf, a dagger in each hand
+      g.fillStyle(cape, 1);
+      g.fillRect(-7, -42, 14, 7);
+      g.fillRect(-8, -38, 3, 9);
+      g.fillStyle(accent, 1);
+      g.fillRect(-6, -28, 12, 3);
+      g.fillStyle(0xe8ecf2, 1);
+      g.fillRect(10, -20, 2, 9);
+      g.fillRect(-12, -20, 2, 9);
+      break;
+    default:
+      break;
+  }
 }
 
 /** Straw training dummy on a wooden post, with a target painted on. */

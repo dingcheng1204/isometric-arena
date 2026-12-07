@@ -7,7 +7,6 @@ import {
   createArenaMap,
   DASH,
   findFighter,
-  FIGHTER,
   NET,
   NO_INPUT,
   parseClientMessage,
@@ -15,6 +14,9 @@ import {
   type CombatEvent,
   type PlayerInput,
   type ServerMessage,
+  DEFAULT_CLASS,
+  KITS,
+  kitOf,
 } from '@arena/shared';
 import { Room, type ClientLink } from './room';
 
@@ -61,7 +63,8 @@ describe('hostile clients', () => {
     }
     const moved = Math.hypot(h.me().x - start.x, h.me().y - start.y);
     expect(moved).toBeGreaterThan(0);
-    expect(moved).toBeLessThanOrEqual(PLAYER_MOVEMENT.maxSpeed * seconds + 1e-9);
+    // The class's own walking speed (players join as DEFAULT_CLASS) is the limit.
+    expect(moved).toBeLessThanOrEqual(PLAYER_MOVEMENT.maxSpeed * kitOf(h.me()).speedFactor * seconds + 1e-9);
   });
 
   it('holding attack in every input (and flooding) fires no faster than the attack interval', () => {
@@ -108,8 +111,8 @@ describe('hostile clients', () => {
     ]);
     h.tick(4);
     const after = h.me();
-    expect(after.hp).toBe(FIGHTER.maxHp);
-    expect(after.maxHp).toBe(FIGHTER.maxHp);
+    expect(after.hp).toBe(KITS[DEFAULT_CLASS].maxHp);
+    expect(after.maxHp).toBe(KITS[DEFAULT_CLASS].maxHp);
     expect(after.kills).toBe(0);
     expect(after.alive).toBe(true);
     expect(after.away).toBe(false);

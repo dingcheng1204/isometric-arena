@@ -5,6 +5,7 @@ import { NET_UI } from '../config/gameConfig';
 import {
   SIM_DT,
   type ArenaMap,
+  type ClassId,
   type Fighter,
   type MatchState,
   type PlayerInput,
@@ -30,6 +31,7 @@ export class NetSession implements GameSession {
     private readonly clock: () => number = () => performance.now() / 1000,
     room?: string,
     matchSeconds?: number,
+    classId?: ClassId,
   ) {
     this.offlineSince = clock();
     this.conn = new Connection(
@@ -51,7 +53,12 @@ export class NetSession implements GameSession {
       },
       room,
       matchSeconds,
+      classId,
     );
+  }
+
+  chooseClass(classId: ClassId): void {
+    this.conn.chooseClass(classId);
   }
 
   playerId(): string {

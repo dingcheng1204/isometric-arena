@@ -188,7 +188,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         try {
           placed =
             (msg.resumeToken && manager.resume(msg.resumeToken, link)) ||
-            manager.join(msg.name, link, msg.room, msg.matchSeconds);
+            manager.join(msg.name, link, msg.room, msg.matchSeconds, msg.classId);
         } catch (err) {
           if (!(err instanceof RoomFullError)) throw err;
           send({ t: 'error', code: 'full', message: `room ${err.roomName} is full` });
@@ -200,12 +200,12 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         clearTimeout(helloTimer);
         return;
       }
-      // msg.t === 'input'
       if (!conn.room || !conn.playerId) {
         send({ t: 'error', code: 'not-joined', message: 'send hello first' });
         return;
       }
-      conn.room.receiveInputs(conn.playerId, msg.inputs);
+      if (msg.t === 'class') conn.room.chooseClass(conn.playerId, msg.classId);
+      else conn.room.receiveInputs(conn.playerId, msg.inputs);
     });
     ws.on('close', () => {
       clearTimeout(helloTimer);

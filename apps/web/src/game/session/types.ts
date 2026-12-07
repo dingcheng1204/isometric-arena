@@ -1,7 +1,7 @@
 // A game session is where the simulation lives: locally (offline training) or on the game server (online).
 // The scene only talks to this interface, so drawing, input and effects are the same in both modes.
 
-import type { CombatEvent, Fighter, PlayerInput, Recording, MatchState } from '@arena/shared';
+import type { ClassId, CombatEvent, Fighter, PlayerInput, Recording, MatchState } from '@arena/shared';
 
 export interface FrameFighter {
   f: Fighter;
@@ -16,6 +16,8 @@ export interface FrameProjectile {
   x: number;
   y: number;
   radius: number;
+  /** Skill that fired it (arrow, knife, missile…), for its look. */
+  skill?: string;
 }
 
 export interface Frame {
@@ -47,6 +49,8 @@ export interface GameSession {
   step(input: PlayerInput, dt: number): void;
   /** What to draw this frame; `alpha` is the fixed stepper's interpolation factor. */
   frame(nowSec: number, alpha: number, frameDt: number): Frame;
+  /** Pick a class (offline: at once; online: the server decides when it takes over). */
+  chooseClass(classId: ClassId): void;
   /** Replayable input recording (offline only). */
   recording(note?: string): Recording | null;
   destroy(): void;

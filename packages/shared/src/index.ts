@@ -14,3 +14,4 @@ export * from './invariants';
 export * from './recording';
 export * from './protocol';
 export * from './match';
+export * from './classConfig';

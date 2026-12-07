@@ -2,6 +2,7 @@
 // The server treats every client message as untrusted: parseClientMessage validates and normalises it.
 // See docs/NETWORK_PROTOCOL.md for the flow.
 
+import { isClassId, type ClassId } from './classConfig';
 import { MATCH, SIM_HZ } from './constants';
 import type { PlayerInput } from './input';
 import type { MatchState } from './match';
@@ -24,6 +25,8 @@ export const SERVER_FEATURES = [
   // The gameplay numbers the client predicts with (Phase 6a speeds, dash, missiles, knockback). A client and
   // server with different tuning disagree on every step, so online tests need the same tuning on both.
   'tuning-v2',
+  // Four classes with Q / E / R and class dashes; `class` messages and hello.classId (Phase 6b).
+  'classes',
 ] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 
@@ -44,6 +47,8 @@ export const NET = {
   /** Largest client message accepted, bytes. */
   maxMessageBytes: 8 * 1024,
   maxNameLength: 16,
+  /** Aim distances beyond this are capped (no skill reaches further). */
+  maxAimDist: 20,
   /** Private room names (?room=…): lowercase letters, digits and dashes. */
   maxRoomNameLength: 24,
   /** A disconnected player keeps their fighter for this long and can resume with their token (seconds). */
@@ -57,8 +62,19 @@ export type ClientMessage =
    * `room`: join (or open) the private room with this name instead of a public one. `matchSeconds`: match
    * length for a private room this hello opens (MATCH.minCustomSeconds–maxCustomSeconds; ignored otherwise).
    */
-  | { t: 'hello'; protocol: number; name: string; resumeToken?: string; room?: string; matchSeconds?: number }
+  | {
+      t: 'hello';
+      protocol: number;
+      name: string;
+      resumeToken?: string;
+      room?: string;
+      matchSeconds?: number;
+      /** Class to play (Phase 6b; missing → DEFAULT_CLASS). Ignored when resuming. */
+      classId?: ClassId;
+    }
   | { t: 'input'; inputs: PlayerInput[] }
+  /** Pick another class: at once between matches, otherwise from the next respawn. */
+  | { t: 'class'; classId: ClassId }
   | { t: 'ping'; clientTime: number };
 
 export interface SnapshotMessage {
@@ -123,7 +139,11 @@ export function parseInput(v: unknown): PlayerInput | null {
   if (!isFiniteNum(aimAngle)) return null;
   const bools = ['up', 'down', 'left', 'right', 'attack', 'skill', 'dash'] as const;
   for (const k of bools) if (typeof v[k] !== 'boolean') return null;
-  return {
+  // Phase 6b: E, R and aim distance. Optional, so clients from before classes still parse.
+  for (const k of ['ability', 'ult'] as const)
+    if (v[k] !== undefined && typeof v[k] !== 'boolean') return null;
+  if (v.aimDist !== undefined && (!isFiniteNum(v.aimDist) || v.aimDist < 0)) return null;
+  const input: PlayerInput = {
     seq: seq as number,
     aimAngle: Math.atan2(Math.sin(aimAngle), Math.cos(aimAngle)),
     up: v.up as boolean,
@@ -133,7 +153,11 @@ export function parseInput(v: unknown): PlayerInput | null {
     attack: v.attack as boolean,
     skill: v.skill as boolean,
     dash: v.dash as boolean,
+    ability: v.ability === true,
+    ult: v.ult === true,
   };
+  if (v.aimDist !== undefined) input.aimDist = Math.min(NET.maxAimDist, v.aimDist as number);
+  return input;
 }
 
 /** Parses and validates a raw client message. Returns null for anything malformed or oversized. */
@@ -181,8 +205,14 @@ export function parseClientMessage(raw: string): ClientMessage | null {
         }
         msg.matchSeconds = n;
       }
+      if (v.classId !== undefined) {
+        if (!isClassId(v.classId)) return null;
+        msg.classId = v.classId;
+      }
       return msg;
     }
+    case 'class':
+      return isClassId(v.classId) ? { t: 'class', classId: v.classId } : null;
     case 'input': {
       if (!Array.isArray(v.inputs) || v.inputs.length === 0 || v.inputs.length > NET.maxInputsPerMessage)
         return null;

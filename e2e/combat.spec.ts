@@ -91,6 +91,12 @@ test.describe('Phase 2 combat', () => {
   });
 
   test('Q starts the slash (with cooldown) and Space dashes', async ({ page }) => {
+    // The knight's Q (whirlwind) is a slash; the default ranger's is a piercing shot.
+    await page.goto('/?offline&class=knight');
+    await page.waitForFunction(() => {
+      const a = (window as unknown as { __arena?: ArenaHook }).__arena;
+      return !!a && a.snapshot() !== null;
+    });
     const before = await snap(page);
     await page.keyboard.down('q');
     await expect.poll(async () => (await snap(page)).totals.slashes, { timeout: 10_000 }).toBe(1);
