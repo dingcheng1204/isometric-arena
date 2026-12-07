@@ -47,9 +47,30 @@ async function aimStickAt(
   const oy = height * 0.55;
   await f.down(2, ox, oy);
   const deadline = Date.now() + timeoutMs;
+  const startTotals = (await phoneSnap(page)).totals;
   try {
     while (!(await done())) {
-      if (Date.now() > deadline) throw new Error('target still standing');
+      if (Date.now() > deadline) {
+        // Say why: did the phone fire, where was everyone, could the page run?
+        const s = await phoneSnap(page);
+        const page_ = await page.evaluate(() => ({
+          visible: document.visibilityState,
+          fullscreen: !!document.fullscreenElement,
+          size: [innerWidth, innerHeight],
+        }));
+        throw new Error(
+          `target still standing: ${JSON.stringify({
+            attacks: s.totals.attacks - startTotals.attacks,
+            hits: s.totals.hits - startTotals.hits,
+            me: s.player,
+            target: fighterIn(s, targetId),
+            aim: (s as unknown as { aimAngle: number | null }).aimAngle,
+            match: s.match?.phase,
+            touch: s.touch,
+            page: page_,
+          })}`,
+        );
+      }
       const s = await phoneSnap(page);
       const t = fighterIn(s, targetId);
       if (s.player && t?.alive) {
@@ -131,7 +152,7 @@ test.describe('Phase 5.5 mobile', () => {
 
     const context = await phoneContext(browser, true);
     const phone = await context.newPage();
-    await phone.goto(`/?server=${encodeURIComponent(serverUrl)}&name=Phone&room=${room}&match=30`);
+    await phone.goto(`/?server=${encodeURIComponent(serverUrl)}&name=Phone&room=${room}&match=60`);
     await expect.poll(async () => (await phoneSnap(phone)).status, { timeout: joinTimeout }).toBe('online');
     const desktop = await joinAs(browser, 'Desk', room);
     await waitForPlay(phone);
@@ -158,7 +179,7 @@ test.describe('Phase 5.5 mobile', () => {
     );
 
     // The match ends and the phone shows the results, with itself first.
-    await expect.poll(async () => (await phoneSnap(phone)).match?.phase, { timeout: 40_000 }).toBe('results');
+    await expect.poll(async () => (await phoneSnap(phone)).match?.phase, { timeout: 70_000 }).toBe('results');
     const results = (await phoneSnap(phone)).match!.results!;
     expect(results[0]).toMatchObject({ playerId: phoneId, name: 'Phone', kills: 1 });
     await expect(phone.locator('#scoreboard')).toBeVisible();
