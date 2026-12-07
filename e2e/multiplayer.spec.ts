@@ -14,6 +14,8 @@ import {
 // Phase 3: two browsers on the same game server see each other (helpers and server setup: online.ts).
 
 onlineSpec();
+// Skip when the deployed server runs other gameplay tuning (a PR preview before the server deploys).
+test.beforeEach(async () => requireServerFeatures());
 
 test.describe('Phase 3 multiplayer', () => {
   test('two browsers join one room, see each other by name, and see each other move', async ({ browser }) => {

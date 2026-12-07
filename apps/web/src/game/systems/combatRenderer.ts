@@ -1,9 +1,18 @@
 // Projectiles and combat feedback, all read from the combat world and its events:
-// slash wind-up telegraphs, slash flashes, projectile impacts and floating damage numbers.
+// slash wind-up telegraphs, slash flashes, projectile impacts and trails, hit sparks, death bursts, dash
+// afterimages and floating damage numbers.
 
 import Phaser from 'phaser';
-import { DEPTH_OVERLAY, SLASH_SKILL, worldToScreen, type CombatEvent, type Fighter } from '@arena/shared';
-import { COLORS, COMBAT_FX } from '../config/gameConfig';
+import {
+  DASH,
+  DEPTH_GROUND_OVERLAY,
+  DEPTH_OVERLAY,
+  SLASH_SKILL,
+  worldToScreen,
+  type CombatEvent,
+  type Fighter,
+} from '@arena/shared';
+import { COLORS, COMBAT_FX, FEEL } from '../config/gameConfig';
 import { fillPolygon, strokePolygon, type Pt } from '../isometric/isoShapes';
 import { applyDepth } from './depthSort';
 
@@ -34,15 +43,26 @@ export interface ProjectileRender {
 
 interface ProjectileView {
   container: Phaser.GameObjects.Container;
+  /** Recent screen positions of the orb, oldest first. */
+  trail: Pt[];
+  glow: number;
 }
 
 export class ProjectileLayer {
   private readonly views = new Map<string, ProjectileView>();
+  private readonly trails: Phaser.GameObjects.Graphics;
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(private readonly scene: Phaser.Scene) {
+    this.trails = scene.add.graphics().setDepth(DEPTH_GROUND_OVERLAY + 3);
+  }
 
-  /** Projectiles at their render positions (already interpolated / extrapolated by the session). */
-  sync(projectiles: ProjectileRender[], playerId: string): void {
+  /**
+   * Projectiles at their render positions (already interpolated / extrapolated by the session).
+   * `frozen` (hit-stop): keep everything where it is this frame.
+   */
+  sync(projectiles: ProjectileRender[], playerId: string, frozen = false): void {
+    if (frozen) return;
+    this.trails.clear();
     const seen = new Set<string>();
     for (const pr of projectiles) {
       seen.add(pr.id);
@@ -55,6 +75,9 @@ export class ProjectileLayer {
       const p = worldToScreen(x, y);
       v.container.setPosition(p.x, p.y);
       applyDepth(v.container, x, y);
+      v.trail.push({ x: p.x, y: p.y - COMBAT_FX.projectileHeight });
+      if (v.trail.length > FEEL.trail.points) v.trail.shift();
+      this.drawTrail(v);
     }
     for (const [id, v] of this.views) {
       if (!seen.has(id)) {
@@ -66,6 +89,18 @@ export class ProjectileLayer {
 
   get count(): number {
     return this.views.size;
+  }
+
+  /** A tapering streak behind the orb: thin and faint at the tail, full width at the head. */
+  private drawTrail(v: ProjectileView): void {
+    const n = v.trail.length;
+    for (let i = 1; i < n; i++) {
+      const k = i / (n - 1);
+      const a = v.trail[i - 1]!;
+      const b = v.trail[i]!;
+      this.trails.lineStyle(FEEL.trail.width * k, v.glow, 0.55 * k);
+      this.trails.lineBetween(a.x, a.y, b.x, b.y);
+    }
   }
 
   private create(pr: ProjectileRender, mine: boolean): ProjectileView {
@@ -80,7 +115,7 @@ export class ProjectileLayer {
     orb.fillCircle(0, h, px);
     orb.fillStyle(colors.core, 1);
     orb.fillCircle(0, h, px * 0.5);
-    return { container: this.scene.add.container(0, 0, [shadow, orb]) };
+    return { container: this.scene.add.container(0, 0, [shadow, orb]), trail: [], glow: colors.glow };
   }
 }
 
@@ -101,11 +136,40 @@ interface Impact {
   y: number;
   startedAt: number;
 }
+/** A spray of short streaks flying out from a point (hit sparks, death bursts). */
+interface Burst {
+  /** Screen position, px. */
+  sx: number;
+  sy: number;
+  startedAt: number;
+  seconds: number;
+  count: number;
+  speed: number;
+  /** Rotates the spray so consecutive bursts don't look identical. */
+  spin: number;
+  color: number;
+  ring: boolean;
+}
+interface Ghost {
+  x: number;
+  y: number;
+  bornAt: number;
+}
+interface DashTrail {
+  fighterId: string;
+  until: number;
+  lastGhostAt: number;
+}
 
 export class CombatEffects {
   private telegraphs: Telegraph[] = [];
   private flashes: Flash[] = [];
   private impacts: Impact[] = [];
+  private bursts: Burst[] = [];
+  private ghosts: Ghost[] = [];
+  private dashes: DashTrail[] = [];
+  private burstSerial = 0;
+  private ghostsMade = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -142,11 +206,23 @@ export class CombatEffects {
         case 'projectileEnd':
           if (e.reason !== 'expired') this.impacts.push({ x: e.x, y: e.y, startedAt: time });
           break;
-        case 'hit':
+        case 'hit': {
           this.damageNumber(e.x, e.y, e.damage, e.targetId === playerId);
+          const s = worldToScreen(e.x, e.y);
+          this.burst(s.x, s.y - COMBAT_FX.projectileHeight, time, FEEL.sparks, COLORS.slash, false);
           break;
-        case 'death':
+        }
+        case 'death': {
           this.telegraphs = this.telegraphs.filter((t) => t.fighterId !== e.targetId);
+          const f = fighters.find((x) => x.id === e.targetId);
+          if (f) {
+            const s = worldToScreen(f.x, f.y);
+            this.burst(s.x, s.y - COMBAT_FX.projectileHeight, time, FEEL.deathBurst, COLORS.telegraph, true);
+          }
+          break;
+        }
+        case 'dash':
+          this.dashes.push({ fighterId: e.fighterId, until: time + DASH.duration + 0.04, lastGhostAt: -1 });
           break;
         default:
           break;
@@ -175,6 +251,41 @@ export class CombatEffects {
         COLORS.slash,
         0.6 * k,
       );
+      // Bright leading edge sweeping across the arc as the flash fades.
+      const sweep = f.angle - SLASH_SKILL.arc / 2 + SLASH_SKILL.arc * (1 - k);
+      const from = worldToScreen(f.x + Math.cos(sweep) * 0.3, f.y + Math.sin(sweep) * 0.3);
+      const to = worldToScreen(
+        f.x + Math.cos(sweep) * (SLASH_SKILL.range + 0.3),
+        f.y + Math.sin(sweep) * (SLASH_SKILL.range + 0.3),
+      );
+      g.lineStyle(FEEL.slashEdgeWidth, 0xffffff, k);
+      g.lineBetween(from.x, from.y, to.x, to.y);
+      strokePolygon(
+        g,
+        sectorPoints(f.x, f.y, SLASH_SKILL.range + 0.2, f.angle, SLASH_SKILL.arc).slice(1),
+        0xffffff,
+        2,
+        0.8 * k,
+      );
+    }
+
+    // Dash afterimages: drop a ghost of the dasher every few ms, each fading out on the ground.
+    this.dashes = this.dashes.filter((d) => worldTime < d.until);
+    for (const d of this.dashes) {
+      const p = posOf(d.fighterId);
+      if (!p || worldTime - d.lastGhostAt < FEEL.afterimage.everySeconds) continue;
+      d.lastGhostAt = worldTime;
+      this.ghosts.push({ x: p.x, y: p.y, bornAt: worldTime });
+      this.ghostsMade += 1;
+    }
+    this.ghosts = this.ghosts.filter((gh) => worldTime - gh.bornAt < FEEL.afterimage.fadeSeconds);
+    for (const gh of this.ghosts) {
+      const k = 1 - (worldTime - gh.bornAt) / FEEL.afterimage.fadeSeconds;
+      const s = worldToScreen(gh.x, gh.y);
+      g.fillStyle(FEEL.afterimage.color, FEEL.afterimage.alpha * k);
+      g.fillEllipse(s.x, s.y, 22, 10);
+      g.fillRoundedRect(s.x - 8, s.y - 40, 16, 38, 7);
+      g.fillCircle(s.x, s.y - 44, 7);
     }
 
     const a = this.air;
@@ -185,6 +296,61 @@ export class CombatEffects {
       a.lineStyle(2, COLORS.slash, 1 - k);
       a.strokeCircle(s.x, s.y - COMBAT_FX.projectileHeight, 4 + 10 * k);
     }
+
+    this.bursts = this.bursts.filter((b) => worldTime - b.startedAt < b.seconds);
+    for (const b of this.bursts) {
+      const k = (worldTime - b.startedAt) / b.seconds;
+      const ease = 1 - (1 - k) * (1 - k);
+      const r = b.speed * b.seconds * ease;
+      for (let i = 0; i < b.count; i++) {
+        const ang = b.spin + (i / b.count) * Math.PI * 2;
+        const cx = Math.cos(ang);
+        const cy = Math.sin(ang) * 0.6; // flattened like the iso ground
+        a.lineStyle(2, b.color, 1 - k);
+        a.lineBetween(
+          b.sx + cx * r,
+          b.sy + cy * r,
+          b.sx + cx * (r + FEEL.sparks.length * (1 - k)),
+          b.sy + cy * (r + FEEL.sparks.length * (1 - k)),
+        );
+      }
+      if (b.ring) {
+        a.lineStyle(3, 0xffffff, 0.8 * (1 - k));
+        a.strokeEllipse(
+          b.sx,
+          b.sy + COMBAT_FX.projectileHeight,
+          FEEL.deathBurst.ringRadius * 2 * ease,
+          FEEL.deathBurst.ringRadius * ease,
+        );
+      }
+    }
+  }
+
+  /** Effects alive now (tests). */
+  get active(): { bursts: number; ghosts: number; ghostsMade: number } {
+    return { bursts: this.bursts.length, ghosts: this.ghosts.length, ghostsMade: this.ghostsMade };
+  }
+
+  private burst(
+    sx: number,
+    sy: number,
+    time: number,
+    spec: { count: number; speed: number; seconds: number },
+    color: number,
+    ring: boolean,
+  ): void {
+    this.burstSerial += 1;
+    this.bursts.push({
+      sx,
+      sy,
+      startedAt: time,
+      seconds: spec.seconds,
+      count: spec.count,
+      speed: spec.speed,
+      spin: this.burstSerial * 2.39996, // golden angle
+      color,
+      ring,
+    });
   }
 
   private damageNumber(x: number, y: number, damage: number, onPlayer: boolean): void {

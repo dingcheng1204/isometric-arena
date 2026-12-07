@@ -4,12 +4,20 @@ import Phaser from 'phaser';
 import { worldToScreen, type ArenaMap } from '@arena/shared';
 import { CAMERA } from '../config/gameConfig';
 import { zoomForViewport } from '../input/touchMath';
+import { shakeOffset } from '../feel/feelRules';
 import { followFactor, nextScroll } from './follow';
 import { clientToWorld, gameToIso, type CameraView } from './viewport';
 import type { PointerTracker } from '../input/PointerTracker';
 
 export class CameraController {
   readonly cam: Phaser.Cameras.Scene2D.Camera;
+  /** Follow position without shake; the shake is added on top so it never feeds back into the follow. */
+  private baseX = 0;
+  private baseY = 0;
+  private shakeStartMs = 0;
+  private shakeAmp = 0;
+  private shakeMs = 0;
+  private shakeNowMs = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -40,21 +48,41 @@ export class CameraController {
     this.cam.setZoom(Phaser.Math.Clamp(z, CAMERA.minZoom, CAMERA.maxZoom));
   }
 
+  /** Starts a screen shake (iso px before zoom), unless a stronger one is still running. */
+  shake(amp: number, ms: number, nowMs: number): void {
+    const left = shakeOffset(nowMs - this.shakeStartMs, this.shakeAmp, this.shakeMs);
+    if (Math.hypot(left.x, left.y) > amp) return;
+    this.shakeStartMs = nowMs;
+    this.shakeAmp = amp;
+    this.shakeMs = ms;
+  }
+
+  /** True while a shake is moving the camera (tests). */
+  get shaking(): boolean {
+    return this.shakeNowMs - this.shakeStartMs < this.shakeMs;
+  }
+
   /** Jumps straight to the target (spawn). */
   snapTo(targetIsoX: number, targetIsoY: number): void {
     this.follow(targetIsoX, targetIsoY, 1);
   }
 
   /** Moves the camera toward the target. Call in update() before anything reads the camera. */
-  update(targetIsoX: number, targetIsoY: number, dtSeconds: number): void {
+  update(targetIsoX: number, targetIsoY: number, dtSeconds: number, nowMs = 0): void {
+    this.shakeNowMs = nowMs;
     this.follow(targetIsoX, targetIsoY, followFactor(CAMERA.followLerp, dtSeconds));
   }
 
   private follow(targetIsoX: number, targetIsoY: number, factor: number): void {
     const c = this.cam;
-    const s = nextScroll(c.scrollX, c.scrollY, targetIsoX, targetIsoY, c.width, c.height, factor);
+    const s = nextScroll(this.baseX, this.baseY, targetIsoX, targetIsoY, c.width, c.height, factor);
     // Clamp here as well, so Phaser's own clamp in preRender has nothing left to change.
-    c.setScroll(c.clampX(s.x), c.clampY(s.y));
+    this.baseX = c.clampX(s.x);
+    this.baseY = c.clampY(s.y);
+    // The shake moves view and pointer conversion together (pointerWorld reads this same scroll), so the
+    // aim still lands exactly under the cursor while the screen shakes.
+    const o = shakeOffset(this.shakeNowMs - this.shakeStartMs, this.shakeAmp, this.shakeMs);
+    c.setScroll(this.baseX + o.x, this.baseY + o.y);
   }
 
   /** The numbers the pointer conversion needs, read from the live Phaser camera. */
@@ -84,8 +112,9 @@ export class CameraController {
   /**
    * Debug cross-check: distance (iso px) between our camera inverse and Phaser's own getWorldPoint for
    * the same game-canvas point. ~0 while the camera is still. Phaser's matrix is only rebuilt in
-   * preRender, so while the camera moves this shows up to one frame of camera motion (a few hundredths
-   * of a pixel) — that is Phaser's matrix lagging, not the aim. A value of whole pixels is a real bug.
+   * preRender, so while the camera moves this shows up to one frame of camera motion (hundredths of a
+   * pixel while walking, several pixels during a dash or a screen shake) — that is Phaser's matrix
+   * lagging, not the aim. Whole pixels with the camera still is a real bug.
    */
   crossCheck(gameX: number, gameY: number): number {
     const ours = gameToIso(gameX, gameY, this.view());

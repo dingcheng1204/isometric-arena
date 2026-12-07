@@ -103,7 +103,7 @@ test.describe('Phase 2 combat', () => {
     await expect.poll(async () => (await snap(page)).totals.dashes, { timeout: 10_000 }).toBe(1);
     await page.keyboard.up('Space');
     await page.keyboard.up('d');
-    // Dash covers ~2.9 tiles in game time; then walking stops.
+    // Dash covers ~4.3 tiles in game time (24 tiles/s × 0.18 s); then walking stops.
     await expect
       .poll(
         async () => {

@@ -21,6 +21,9 @@ export const SERVER_FEATURES = [
   'resume-fresh-seq',
   'matches',
   'custom-match-length',
+  // The gameplay numbers the client predicts with (Phase 6a speeds, dash, missiles, knockback). A client and
+  // server with different tuning disagree on every step, so online tests need the same tuning on both.
+  'tuning-v2',
 ] as const;
 export type ServerFeature = (typeof SERVER_FEATURES)[number];
 

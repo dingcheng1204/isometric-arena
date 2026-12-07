@@ -67,13 +67,18 @@ export function healthUrl(wsUrl: string): string {
 
 let features: Promise<string[]> | null = null;
 
+/** Gameplay tuning this build predicts with (see SERVER_FEATURES). */
+const CURRENT_TUNING: ServerFeature = 'tuning-v2';
+
 /**
  * Skips the current test when the live game server doesn't have these features yet. That happens on a web
  * preview of a PR that changes the server: the server deploys only after merge (production runs wait for it
  * first, see .github/workflows/deployed-e2e.yml). Locally the server is built from this checkout, so a
  * missing feature fails instead.
  */
-export async function requireServerFeatures(...needed: ServerFeature[]): Promise<void> {
+export async function requireServerFeatures(...wanted: ServerFeature[]): Promise<void> {
+  // Every online test predicts movement with this build's tuning, so the server must share it.
+  const needed: ServerFeature[] = [...wanted, CURRENT_TUNING];
   features ??= fetch(healthUrl(serverUrl))
     .then((r) => r.json() as Promise<{ features?: string[] }>)
     .then((h) => h.features ?? []);

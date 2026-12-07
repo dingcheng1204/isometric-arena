@@ -15,18 +15,18 @@ export const SPAWN_PROTECTION_SECONDS = 0.5;
 export const BASIC_ATTACK = {
   damage: 10,
   /** Minimum time between shots while the button is held. */
-  interval: 0.4,
-  projectileSpeed: 12,
+  interval: 0.3,
+  projectileSpeed: 18,
   projectileRadius: 0.15,
-  /** Flight time before it fizzles (range ≈ speed × lifetime ≈ 9.6 tiles). */
-  projectileLifetime: 0.8,
+  /** Flight time before it fizzles (range ≈ speed × lifetime ≈ 9.9 tiles). */
+  projectileLifetime: 0.55,
 } as const;
 
 /** Q: a wide slash in the aim direction after a short, telegraphed wind-up. */
 export const SLASH_SKILL = {
   damage: 25,
-  windup: 0.3,
-  cooldown: 3,
+  windup: 0.2,
+  cooldown: 2.5,
   /** Reach from the caster's centre (target radius is added). */
   range: 1.6,
   /** Total arc width, radians (120°). */
@@ -37,11 +37,22 @@ export const SLASH_SKILL = {
 
 /** Space: quick dash in the movement direction (or the aim direction when standing still). */
 export const DASH = {
-  speed: 18,
-  duration: 0.16,
-  cooldown: 2,
+  speed: 24,
+  duration: 0.18,
+  cooldown: 1.2,
   /** Invulnerable for this long from the start of the dash: projectiles pass through. */
-  iframes: 0.16,
+  iframes: 0.18,
+} as const;
+
+/**
+ * Hits shove players: the target's velocity is set away from the hit (tiles/s) and their movement keys do
+ * nothing for `seconds` while it bleeds off at `friction` (tiles/s²). Dummies and turrets aren't moved.
+ */
+export const KNOCKBACK = {
+  projectile: 3.5,
+  slash: 9,
+  seconds: 0.15,
+  friction: 25,
 } as const;
 
 /** Training turret: shoots slow, dodgeable missiles at the nearest player in range. */

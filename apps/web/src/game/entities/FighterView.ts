@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import { worldToScreen, type Fighter } from '@arena/shared';
-import { COLORS, COMBAT_FX, AWAY_ALPHA } from '../config/gameConfig';
+import { COLORS, COMBAT_FX, FEEL, AWAY_ALPHA } from '../config/gameConfig';
 import { circleEllipseSize, drawIsoBox, fillPolygon } from '../isometric/isoShapes';
 import { applyDepth } from '../systems/depthSort';
 
@@ -98,8 +98,10 @@ export class FighterView {
 
     const flashing = f.lastHitAt >= 0 && worldTime - f.lastHitAt < COMBAT_FX.hitFlashSeconds;
     const protectedNow = worldTime < f.invulnerableUntil;
-    // Hit: brief fade. Invulnerable (spawn protection, dash): flicker.
-    this.body.setAlpha(flashing ? 0.35 : protectedNow ? (Math.floor(worldTime * 20) % 2 ? 0.55 : 0.9) : 1);
+    // Hit: a white-hot flash (additive blend) with a little pop. Invulnerable (spawn protection, dash): flicker.
+    this.body.setBlendMode(flashing ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
+    this.body.setScale(flashing ? FEEL.hitPopScale : 1);
+    this.body.setAlpha(flashing ? 1 : protectedNow ? (Math.floor(worldTime * 20) % 2 ? 0.55 : 0.9) : 1);
 
     if (f.hp !== this.lastHp) {
       this.lastHp = f.hp;

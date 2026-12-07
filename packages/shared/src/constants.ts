@@ -23,9 +23,9 @@ export interface MovementConfig {
 }
 
 export const PLAYER_MOVEMENT: MovementConfig = {
-  maxSpeed: 4.5,
-  acceleration: 40,
-  deceleration: 30,
+  maxSpeed: 5.6,
+  acceleration: 70,
+  deceleration: 60,
 };
 
 /** Ground collision circle of a player, in tiles. Independent of the sprite's size. */

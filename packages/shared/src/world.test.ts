@@ -8,6 +8,7 @@ import {
   SLASH_SKILL,
   SPAWN_PROTECTION_SECONDS,
   TURRET,
+  KNOCKBACK,
 } from './combatConfig';
 import { SIM_DT } from './constants';
 import { NO_INPUT, type PlayerInput } from './input';
@@ -457,5 +458,43 @@ describe('player vs player (Phase 4)', () => {
     setAway(w, 'a', true);
     expect(cloneWorld(w)).toEqual(w);
     expect(get(cloneWorld(w), 'a').away).toBe(true);
+  });
+});
+
+describe('knockback (Phase 6 game feel)', () => {
+  const pvp = (id: string, x: number, y: number): FighterSpec => ({ id, kind: 'player', x, y });
+
+  it('a slash shoves the target away from the attacker and their keys do nothing for a moment', () => {
+    const map = openMap();
+    const w = createWorld([pvp('a', 5.5, 5.5), pvp('b', 6.6, 5.5)]);
+    run(w, map, SPAWN_PROTECTION_SECONDS + 0.05);
+    const before = get(w, 'b').x;
+    run(w, map, SLASH_SKILL.windup + 0.02, { a: input({ skill: true, aimAngle: 0 }) });
+    expect(get(w, 'b').hp).toBe(FIGHTER.maxHp - SLASH_SKILL.damage);
+    expect(get(w, 'b').staggerUntil).toBeGreaterThan(w.time);
+    // For the stagger, b's attempt to walk back at a (screen up + left = world −x) does nothing: the shove wins.
+    run(w, map, KNOCKBACK.seconds, { b: input({ up: true, left: true }) });
+    expect(get(w, 'b').x - before).toBeGreaterThan(0.8);
+  });
+
+  it('a missile nudges the target along its flight', () => {
+    const map = openMap();
+    const w = createWorld([pvp('a', 5.5, 5.5), pvp('b', 8.5, 5.5)]);
+    run(w, map, SPAWN_PROTECTION_SECONDS + 0.05);
+    const before = get(w, 'b').x;
+    for (let i = 0; i < 120 && get(w, 'b').hp === FIGHTER.maxHp; i++) {
+      stepWorld(w, { a: input({ attack: true, aimAngle: 0 }) }, SIM_DT, map);
+    }
+    run(w, map, 0.3);
+    expect(get(w, 'b').hp).toBeLessThan(FIGHTER.maxHp);
+    expect(get(w, 'b').x - before).toBeGreaterThan(0.15);
+  });
+
+  it('training dummies are not knocked about (patrols stay on their line)', () => {
+    const map = openMap();
+    const w = createWorld([pvp('a', 5.5, 5.5), dummy('d', 6.6, 5.5)]);
+    run(w, map, SPAWN_PROTECTION_SECONDS + 0.05);
+    run(w, map, 0.6, { a: input({ skill: true, aimAngle: 0 }) });
+    expect(get(w, 'd')).toMatchObject({ x: 6.6, y: 5.5 });
   });
 });

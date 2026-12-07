@@ -111,3 +111,35 @@ export const TOUCH = {
   /** Camera shows at least this much iso height (pixels) on short screens; desktop keeps defaultZoom. */
   visibleIsoHeight: 480,
 } as const;
+
+/**
+ * Game feel (Phase 6a): hit-stop, screen shake, sparks, trails, afterimages and sound. Client-only — none
+ * of it touches the simulation, so the server and prediction never see it.
+ */
+export const FEEL = {
+  /** Visual freeze of every fighter and projectile when a hit lands, ms. The simulation keeps running. */
+  hitStopMs: { dealt: 45, taken: 65, slash: 70, kill: 110 },
+  /** Camera shake: amplitude in iso px (before zoom), duration ms. */
+  shake: {
+    taken: { amp: 5, ms: 150 },
+    slashLanded: { amp: 3.5, ms: 110 },
+    kill: { amp: 8, ms: 240 },
+    died: { amp: 10, ms: 320 },
+  },
+  /** Shake wobble frequency, Hz. */
+  shakeHz: 34,
+  sparks: { count: 7, speed: 110, seconds: 0.26, length: 6 },
+  deathBurst: { count: 14, speed: 150, seconds: 0.45, ringRadius: 42 },
+  /** Projectile trail: screen positions kept and line width at the head, px. */
+  trail: { points: 7, width: 5 },
+  afterimage: { everySeconds: 0.025, fadeSeconds: 0.24, alpha: 0.45, color: 0x7fd8ff },
+  /** Pop scale of a fighter for the white flash. */
+  hitPopScale: 1.12,
+  /** Slash sweep: bright edge lines drawn over the flash. */
+  slashEdgeWidth: 3,
+  /** Sounds from other fighters beyond this many tiles are skipped. */
+  hearingRange: 12,
+  /** The same sound restarts at most this often, ms (a barrage of hits plays as one). */
+  soundMinGapMs: 40,
+  masterVolume: 0.35,
+} as const;
