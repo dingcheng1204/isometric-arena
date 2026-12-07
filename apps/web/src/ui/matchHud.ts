@@ -57,6 +57,7 @@ export class MatchHud {
   private shownBanner = '';
   private shownBoard = '';
   private tabHeld = false;
+  private touchHeld = false;
   private readonly onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Tab') return;
     e.preventDefault(); // keep focus on the game
@@ -72,6 +73,11 @@ export class MatchHud {
     parent.append(this.banner, this.board);
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
+  }
+
+  /** The touch Scores button works like holding Tab. */
+  setScoreboardHeld(held: boolean): void {
+    this.touchHeld = held;
   }
 
   /** Whether the scoreboard is on screen (Tab held, or the results of a finished match). */
@@ -105,10 +111,14 @@ export class MatchHud {
     }
 
     const results = match.phase === 'results' ? match.results : null;
-    const show = results !== null || this.tabHeld;
+    const show = results !== null || this.tabHeld || this.touchHeld;
     const list = results ?? rows;
     const title = results ? 'Results' : 'Scoreboard';
-    const footer = results ? `Next match in ${Math.max(0, Math.ceil(secondsLeft))} s` : 'Hold Tab';
+    const footer = results
+      ? `Next match in ${Math.max(0, Math.ceil(secondsLeft))} s`
+      : this.touchHeld
+        ? 'Hold Scores'
+        : 'Hold Tab';
     const boardKey = show ? JSON.stringify([title, footer, list, playerId]) : '';
     if (boardKey === this.shownBoard) return;
     this.shownBoard = boardKey;

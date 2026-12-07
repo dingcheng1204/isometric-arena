@@ -96,3 +96,18 @@ export const AWAY_ALPHA = 0.35;
 export const MATCH_UI = {
   urgentSeconds: 30,
 } as const;
+
+/** Touch controls (phones / tablets). Distances in CSS pixels unless noted. */
+export const TOUCH = {
+  /** Radius of the move and aim sticks: dragging this far is full strength. */
+  stickRadius: 56,
+  /** Below this stick strength (0..1) the move stick does nothing. */
+  moveDeadZone: 0.25,
+  /** Above this strength the aim stick aims and fires. */
+  aimDeadZone: 0.3,
+  /** Aim assist: snap to an enemy within this angle of the aim (radians) and range (tiles). */
+  aimAssistAngle: 0.21,
+  aimAssistRange: 9.6,
+  /** Camera shows at least this much iso height (pixels) on short screens; desktop keeps defaultZoom. */
+  visibleIsoHeight: 480,
+} as const;

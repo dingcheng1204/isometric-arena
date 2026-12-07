@@ -1,6 +1,7 @@
 // Remembers the last mouse position in client (CSS) pixels — so the world point under the cursor can be
 // recomputed every frame, since the camera moves even when the mouse doesn't — and whether the left
-// button is held (basic attack).
+// button is held (basic attack). Touches are ignored: fingers drive the on-screen TouchControls instead
+// (otherwise a thumb on the move stick would aim and fire at the thumb).
 
 export class PointerTracker {
   clientX = 0;
@@ -11,6 +12,7 @@ export class PointerTracker {
   primaryDown = false;
 
   private readonly onMove = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
     this.clientX = e.clientX;
     this.clientY = e.clientY;
     this.hasPosition = true;
@@ -18,10 +20,12 @@ export class PointerTracker {
     this.primaryDown = (e.buttons & 1) === 1;
   };
   private readonly onDown = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
     this.onMove(e);
     if (e.button === 0) this.primaryDown = true;
   };
   private readonly onUp = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') return;
     this.onMove(e);
     if (e.button === 0) this.primaryDown = false;
   };

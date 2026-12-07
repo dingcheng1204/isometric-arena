@@ -3,6 +3,7 @@
 import Phaser from 'phaser';
 import { worldToScreen, type ArenaMap } from '@arena/shared';
 import { CAMERA } from '../config/gameConfig';
+import { zoomForViewport } from '../input/touchMath';
 import { followFactor, nextScroll } from './follow';
 import { clientToWorld, gameToIso, type CameraView } from './viewport';
 import type { PointerTracker } from '../input/PointerTracker';
@@ -22,13 +23,17 @@ export class CameraController {
     const bottom = worldToScreen(map.width, map.height).y;
     const pad = CAMERA.boundsPadding;
     this.cam.setBounds(left - pad, top - pad, right - left + pad * 2, bottom - top + pad * 2);
-    this.cam.setZoom(CAMERA.defaultZoom);
+    this.cam.setZoom(zoomForViewport(scene.scale.height));
+    // Phones turning between portrait and landscape (or a resized window): fit the zoom to the new height.
+    scene.scale.on(Phaser.Scale.Events.RESIZE, (size: Phaser.Structs.Size) =>
+      this.setZoom(zoomForViewport(size.height)),
+    );
 
     scene.input.on('wheel', (_p: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
       const f = dy > 0 ? 1 / CAMERA.wheelZoomStep : CAMERA.wheelZoomStep;
       this.setZoom(this.cam.zoom * f);
     });
-    scene.input.keyboard?.on('keydown-ZERO', () => this.setZoom(CAMERA.defaultZoom));
+    scene.input.keyboard?.on('keydown-ZERO', () => this.setZoom(zoomForViewport(scene.scale.height)));
   }
 
   setZoom(z: number): void {

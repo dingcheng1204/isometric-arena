@@ -49,6 +49,12 @@ export class DebugOverlay {
     });
   }
 
+  /** Starts hidden (phones: the panel would cover the game); F3 / ` still toggles it. */
+  hide(): void {
+    this.visible = false;
+    this.panel.style.display = 'none';
+  }
+
   update(d: DebugInfo): void {
     if (!this.visible) return;
     const lines = [

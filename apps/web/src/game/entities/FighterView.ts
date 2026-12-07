@@ -57,6 +57,9 @@ export class FighterView {
         color: '#ffffff',
         stroke: '#000000',
         strokeThickness: 3,
+        // Drawn at the screen's pixel density (×2 at least): the camera zooms out on phones, and a 1× label
+        // scaled down there turns to mush.
+        resolution: Math.max(2, Math.ceil(window.devicePixelRatio || 1)),
       })
       .setOrigin(0.5, 1)
       .setVisible(false);

@@ -144,8 +144,29 @@ them (one round trip); Render free sleeps after 15 min idle.
 
 Tests: 163 unit tests, 14 browser tests.
 
-## Next: Phase 5.5 — Mobile
+Load test on the deployed server (Render free, via the **Load test (bots)** workflow): 8 bots finished a
+30 s match, results matched the events, server tick avg 0.22 ms (worst 3.5 ms) of the 16.7 ms budget.
 
-Phones in landscape: rotate prompt in portrait (fullscreen + orientation lock where the browser allows),
-touch controls (virtual stick to move, touch to aim, buttons for attack / slash / dash), HUD sized for small
-screens. Then Phase 6 (classes, real pixel art).
+## Phase 5.5 — Mobile ✅
+
+- [x] Forced landscape: in portrait a full-screen "turn your phone sideways" prompt (input ignored meanwhile);
+      on the first touch, fullscreen + landscape orientation lock where the browser allows (Android; iOS Safari
+      can't, the prompt covers it); web app manifest with `orientation: landscape` for "Add to Home screen"
+- [x] Touch controls (`apps/web/src/game/input/TouchControls.ts`): left half — a move stick where the thumb
+      lands (8 directions, like WASD); right half — an aim stick that fires while pushed, with a light aim
+      assist (snaps to an enemy within ~12° and missile range); Slash and Dash buttons with cooldowns; hold
+      Scores for the scoreboard. Both thumbs at once (tracked per finger)
+- [x] Touches no longer reach the mouse aim/fire path (`PointerTracker` ignores `pointerType: 'touch'`)
+- [x] Small screens: camera zooms out to show ≥ 480 iso px of height (desktop keeps 1.25), smaller HUD,
+      desktop key help and debug panel hidden on touch devices (`?debug` shows the panel), name labels drawn at
+      device resolution, no page scroll / pinch zoom / long-press menus
+- [x] Pure touch maths tested (`touchMath.ts`: sticks, screen→world aim, aim assist, zoom)
+- [x] e2e on an emulated Pixel 7 (multi-touch through the Chrome DevTools Protocol, `e2e/touch.ts`): portrait
+      prompt, landscape controls, stick moves, aim stick fires and hits, Slash, portrait blocks input; **a phone
+      plays a whole match against a desktop player** and wins it
+
+Tests: 171 unit tests, 16 browser tests.
+
+## Next: Phase 6 — Characters & content
+
+4 classes × 3 skills, real original pixel art, telegraphs, final map, HUD, audio.
