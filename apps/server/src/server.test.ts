@@ -10,13 +10,19 @@ import {
   type ServerMessage,
   type SnapshotMessage,
 } from '@arena/shared';
-import { originAllowed, startGameServer, type GameServer } from './server';
+import { originAllowed, startGameServer, type GameServer, TickStats } from './server';
 
 let server: GameServer;
 let url: string;
 
 beforeAll(async () => {
-  server = await startGameServer({ port: 0, host: '127.0.0.1', version: 'test', loopIntervalMs: 5 });
+  server = await startGameServer({
+    port: 0,
+    host: '127.0.0.1',
+    version: 'test',
+    loopIntervalMs: 5,
+    matchTimings: { countdown: 0.2 },
+  });
   url = `ws://127.0.0.1:${server.port}/play`;
 });
 afterAll(async () => {
@@ -69,6 +75,7 @@ describe('game server over WebSocket', () => {
       protocol: PROTOCOL_VERSION,
       features: [...SERVER_FEATURES],
       version: 'test',
+      tick: { avgMs: expect.any(Number), maxMs: expect.any(Number), ticks: expect.any(Number) },
     });
   });
 
@@ -83,6 +90,8 @@ describe('game server over WebSocket', () => {
     expect(wb.playerId).not.toBe(wa.playerId);
 
     const startX = wa.world.fighters.find((f) => f.id === wa.playerId)!.x;
+    // Two players start a match: wait out the countdown (inputs do nothing while it runs).
+    await a.waitFor<SnapshotMessage>((m) => m.t === 'snapshot' && m.match?.phase === 'playing', 5000);
     // Ann walks for half a second (30 steps at 60 Hz), sent in batches like the browser does.
     for (let batch = 0; batch < 10; batch++) {
       const inputs = Array.from({ length: 3 }, (_, i) => ({
@@ -171,5 +180,18 @@ describe('origin allowlist', () => {
     expect(ok.ws.readyState).toBe(WebSocket.OPEN);
     ok.ws.close();
     await strict.close();
+  });
+});
+
+describe('TickStats', () => {
+  it('reports average and peak tick time per finished window', () => {
+    const stats = new TickStats(10, 0);
+    stats.record(1, 1);
+    stats.record(3, 5);
+    expect(stats.last.ticks).toBe(0); // window not finished
+    stats.record(2, 10);
+    expect(stats.last).toEqual({ avgMs: 2, maxMs: 3, ticks: 3, windowSeconds: 10 });
+    stats.record(5, 21);
+    expect(stats.last).toEqual({ avgMs: 5, maxMs: 5, ticks: 1, windowSeconds: 11 });
   });
 });

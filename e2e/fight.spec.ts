@@ -1,12 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
+  fighterIn,
   freshRoom,
   joinAs,
   onlineSpec,
   requireServerFeatures,
+  shootAt,
   snap,
+  waitForPlay,
   walkTo,
-  type OnlineSnap,
 } from './online';
 
 // Phase 4: two players fight on the game server. The clients only send inputs; HP, the kill and the respawn
@@ -14,39 +16,7 @@ import {
 
 onlineSpec();
 
-const fighter = (s: OnlineSnap, id: string) => s.fighters.find((f) => f.id === id);
-
-/** Keeps the mouse on `targetId` as drawn on `page` and holds the left button until `done()` says stop. */
-async function shootAt(page: Page, targetId: string, done: () => Promise<boolean>, timeoutMs = 20_000) {
-  const deadline = Date.now() + timeoutMs;
-  let pressed = false;
-  try {
-    while (!(await done())) {
-      if (Date.now() > deadline) throw new Error('target still standing');
-      const t = fighter(await snap(page), targetId);
-      if (t?.alive) {
-        // Aim a little above the feet, on the sprite: the client snaps the aim to the hovered fighter.
-        const at = await page.evaluate(
-          ([x, y]) =>
-            (
-              window as unknown as {
-                __arena: { worldToClient(x: number, y: number): { x: number; y: number } };
-              }
-            ).__arena.worldToClient(x, y),
-          [t.x, t.y] as const,
-        );
-        await page.mouse.move(at.x, at.y - 12);
-        if (!pressed) {
-          await page.mouse.down();
-          pressed = true;
-        }
-      }
-      await page.waitForTimeout(100);
-    }
-  } finally {
-    if (pressed) await page.mouse.up();
-  }
-}
+const fighter = fighterIn;
 
 test.describe('Phase 4 authoritative combat', () => {
   test('Alice shoots Bob dead: the server decides the hits, both browsers see the kill, Bob respawns far away', async ({
@@ -58,6 +28,9 @@ test.describe('Phase 4 authoritative combat', () => {
     const bob = await joinAs(browser, 'Bob', room);
     const aliceId = (await snap(alice)).playerId;
     const bobId = (await snap(bob)).playerId;
+    // Two players start a match: wait out the countdown (the match start puts everyone on their spawn).
+    await waitForPlay(alice);
+    await waitForPlay(bob);
     // A fresh private room: Alice at the first spawn (3.5, 3.5), Bob at the second (26.5, 3.5), an open lane
     // between them.
     expect((await snap(alice)).player).toMatchObject({ x: 3.5, y: 3.5 });

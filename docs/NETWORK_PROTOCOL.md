@@ -31,23 +31,33 @@ Own Node.js + `ws` server (`apps/server`), server-authoritative. Types, limits a
 
 ## Client → server
 
-| Type    | Payload                                                                                            | Notes                              |
-| ------- | -------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `hello` | `{ protocol, name, resumeToken? }`                                                                 | name sanitised, ≤ 16 chars         |
-| `input` | `{ inputs: PlayerInput[] }` — each `{ seq, up, down, left, right, aimAngle, attack, skill, dash }` | ≤ 30 per message; one per sim step |
-| `ping`  | `{ clientTime }`                                                                                   |                                    |
+| Type    | Payload                                                                                            | Notes                                                                                                            |
+| ------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `hello` | `{ protocol, name, resumeToken?, room?, matchSeconds? }`                                           | name sanitised, ≤ 16 chars; `room` private room; `matchSeconds` (30–600) its match length if this hello opens it |
+| `input` | `{ inputs: PlayerInput[] }` — each `{ seq, up, down, left, right, aimAngle, attack, skill, dash }` | ≤ 30 per message; one per sim step                                                                               |
+| `ping`  | `{ clientTime }`                                                                                   |                                                                                                                  |
 
 Inputs are validated field by field (`parseInput`); unknown fields are dropped, bad messages counted (20 →
 disconnect). Messages are capped at 8 KB.
 
 ## Server → client
 
-| Type       | Payload                                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------------------- |
-| `welcome`  | see above                                                                                               |
-| `snapshot` | `{ tick, time, ackSeq, fighters, projectiles, events, names? }` (`names` only when someone joined/left) |
-| `pong`     | `{ clientTime, serverTime }`                                                                            |
-| `error`    | `{ code: 'protocol' \| 'full' \| 'bad-message' \| 'not-joined', message }`                              |
+| Type       | Payload                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `welcome`  | see above                                                                                                      |
+| `snapshot` | `{ tick, time, ackSeq, fighters, projectiles, events, match, names? }` (`names` only when someone joined/left) |
+| `pong`     | `{ clientTime, serverTime }`                                                                                   |
+| `error`    | `{ code: 'protocol' \| 'full' \| 'bad-message' \| 'not-joined', message }`                                     |
+
+## Matches
+
+Every room runs matches (`match` in `welcome` and every snapshot: `{ phase, phaseEndsAt, number, results }`,
+times in server world seconds): **waiting** (fewer than 2 connected players; free practice with training
+dummies) → **countdown** (5 s) → **playing** (5 min, or the private room's length) → **results** (12 s, final
+ranking in `results`) → countdown again, or waiting. During countdown and results the server still consumes and
+acks inputs but applies none (a player sits the tick out), so the client stops predicting then too. The match
+start resets every player (stats, health, cooldowns, a spawn each); the server computes the ranking when the
+clock runs out. Servers from before Phase 5 send no `match`: clients treat that as free play.
 
 ## Inputs on the server: exactly once, never invented
 

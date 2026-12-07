@@ -12,6 +12,7 @@ import {
   parseClientMessage,
   PROTOCOL_VERSION,
   SERVER_FEATURES,
+  type MatchTimings,
   type ServerMessage,
 } from '@arena/shared';
 import { RoomManager, RoomFullError } from './roomManager';
@@ -27,6 +28,43 @@ export interface GameServerOptions {
   newToken?: () => string;
   /** Simulation loop interval, ms (the fixed stepper absorbs jitter). */
   loopIntervalMs?: number;
+  /** Match phase lengths for every room (default 5 s / 5 min / 12 s); shorter in tests and local e2e. */
+  matchTimings?: Partial<MatchTimings>;
+}
+
+/**
+ * How long one simulation tick takes (all rooms), over the last full window — what load tests watch.
+ * At 60 Hz a tick has 16.7 ms; well under that leaves room for more rooms.
+ */
+export class TickStats {
+  private sum = 0;
+  private count = 0;
+  private max = 0;
+  private windowStart: number;
+  last = { avgMs: 0, maxMs: 0, ticks: 0, windowSeconds: 0 };
+
+  constructor(
+    private readonly windowSeconds: number,
+    now: number,
+  ) {
+    this.windowStart = now;
+  }
+
+  record(ms: number, now: number): void {
+    this.sum += ms;
+    this.count += 1;
+    this.max = Math.max(this.max, ms);
+    if (now - this.windowStart >= this.windowSeconds) {
+      this.last = {
+        avgMs: Math.round((this.sum / this.count) * 1000) / 1000,
+        maxMs: Math.round(this.max * 1000) / 1000,
+        ticks: this.count,
+        windowSeconds: Math.round((now - this.windowStart) * 10) / 10,
+      };
+      this.sum = this.count = this.max = 0;
+      this.windowStart = now;
+    }
+  }
 }
 
 export interface GameServer {
@@ -66,9 +104,10 @@ export function originAllowed(origin: string, patterns: readonly string[]): bool
 }
 
 export async function startGameServer(opts: GameServerOptions): Promise<GameServer> {
-  const manager = new RoomManager(opts.newToken ?? (() => randomUUID()));
+  const manager = new RoomManager(opts.newToken ?? (() => randomUUID()), opts.matchTimings);
   const startedAt = Date.now();
   const clock = () => performance.now() / 1000;
+  const tickStats = new TickStats(10, clock());
   const allowed = (opts.allowedOrigins ?? []).filter(Boolean);
 
   const http = createServer((req, res) => {
@@ -80,8 +119,9 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
           protocol: PROTOCOL_VERSION,
           features: SERVER_FEATURES,
           version: opts.version ?? 'dev',
-          rooms: manager.rooms.size,
+          rooms: manager.roomCount,
           players: manager.playerCount,
+          tick: tickStats.last,
           uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
         }),
       );
@@ -148,7 +188,7 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
         try {
           placed =
             (msg.resumeToken && manager.resume(msg.resumeToken, link)) ||
-            manager.join(msg.name, link, msg.room);
+            manager.join(msg.name, link, msg.room, msg.matchSeconds);
         } catch (err) {
           if (!(err instanceof RoomFullError)) throw err;
           send({ t: 'error', code: 'full', message: `room ${err.roomName} is full` });
@@ -194,8 +234,12 @@ export async function startGameServer(opts: GameServerOptions): Promise<GameServ
       const now = clock();
       const elapsed = now - last;
       last = now;
-      if (manager.rooms.size === 0) return;
-      stepper.advance(elapsed, (dt) => manager.tick(dt, now));
+      if (manager.roomCount === 0) return;
+      stepper.advance(elapsed, (dt) => {
+        const t0 = performance.now();
+        manager.tick(dt, now);
+        tickStats.record(performance.now() - t0, clock());
+      });
     },
     opts.loopIntervalMs ?? 1000 / NET.simHz / 2,
   );

@@ -54,6 +54,14 @@ export class LocalSession implements GameSession {
     return `Offline training · rec ${(this.recorder.frameCount / SIM_HZ).toFixed(0)} s`;
   }
 
+  match(): null {
+    return null;
+  }
+
+  matchSecondsLeft(): number {
+    return 0;
+  }
+
   names(): Record<string, string> {
     return NAMES;
   }

@@ -54,7 +54,13 @@ export default defineConfig({
         {
           command: 'npm run start:ts -w @arena/server',
           url: `http://localhost:${LOCAL_GAME_SERVER_PORT}/healthz`,
-          env: { PORT: String(LOCAL_GAME_SERVER_PORT), ALLOWED_ORIGINS: 'http://localhost:4173' },
+          // Short countdown and results keep the match e2e quick (the deployed server uses the real ones).
+          env: {
+            PORT: String(LOCAL_GAME_SERVER_PORT),
+            ALLOWED_ORIGINS: 'http://localhost:4173',
+            COUNTDOWN_SECONDS: '2',
+            RESULTS_SECONDS: '4',
+          },
           reuseExistingServer: !process.env.CI,
           timeout: 60_000,
         },

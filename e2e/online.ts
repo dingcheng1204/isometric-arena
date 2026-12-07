@@ -27,6 +27,21 @@ export interface OnlineSnap {
   names: Record<string, string>;
   hoverTargetId: string | null;
   killFeed: string[];
+  match: {
+    phase: 'waiting' | 'countdown' | 'playing' | 'results';
+    secondsLeft: number;
+    number: number;
+    results: Array<{
+      playerId: string;
+      name: string;
+      kills: number;
+      deaths: number;
+      damage: number;
+      rank: number;
+    }> | null;
+  } | null;
+  scoreboard: Array<{ playerId: string; name: string; kills: number; deaths: number; rank: number }>;
+  scoreboardVisible: boolean;
   net: { correction: number; pending: number; ackSeq: number; rttMs: number | null } | null;
 }
 
@@ -83,10 +98,16 @@ export async function snap(page: Page): Promise<OnlineSnap> {
 }
 
 /** Opens the game as `name` in its own browser context (own storage → own resume token) and waits online. */
-export async function joinAs(browser: Browser, name: string, room: string): Promise<Page> {
+export async function joinAs(
+  browser: Browser,
+  name: string,
+  room: string,
+  matchSeconds?: number,
+): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.goto(`/?server=${encodeURIComponent(serverUrl)}&name=${name}&room=${room}`);
+  const match = matchSeconds ? `&match=${matchSeconds}` : '';
+  await page.goto(`/?server=${encodeURIComponent(serverUrl)}&name=${name}&room=${room}${match}`);
   await expect.poll(async () => (await snap(page)).status, { timeout: joinTimeout }).toBe('online');
   return page;
 }
@@ -133,5 +154,54 @@ export async function walkTo(page: Page, x: number, y: number, tolerance = 0.6, 
     }
   } finally {
     await set(new Set());
+  }
+}
+
+/**
+ * Waits until the room's match is being played (two players start a countdown, during which nobody can move).
+ * Servers from before matches have no match state: that's free play already.
+ */
+export async function waitForPlay(page: Page, timeoutMs = 30_000): Promise<void> {
+  await expect
+    .poll(async () => (await snap(page)).match?.phase ?? 'playing', { timeout: timeoutMs })
+    .toBe('playing');
+}
+
+export const fighterIn = (s: OnlineSnap, id: string) => s.fighters.find((f) => f.id === id);
+
+/** Keeps the mouse on `targetId` as drawn on `page` and holds the left button until `done()` says stop. */
+export async function shootAt(
+  page: Page,
+  targetId: string,
+  done: () => Promise<boolean>,
+  timeoutMs = 20_000,
+) {
+  const deadline = Date.now() + timeoutMs;
+  let pressed = false;
+  try {
+    while (!(await done())) {
+      if (Date.now() > deadline) throw new Error('target still standing');
+      const t = fighterIn(await snap(page), targetId);
+      if (t?.alive) {
+        // Aim a little above the feet, on the sprite: the client snaps the aim to the hovered fighter.
+        const at = await page.evaluate(
+          ([x, y]) =>
+            (
+              window as unknown as {
+                __arena: { worldToClient(x: number, y: number): { x: number; y: number } };
+              }
+            ).__arena.worldToClient(x, y),
+          [t.x, t.y] as const,
+        );
+        await page.mouse.move(at.x, at.y - 12);
+        if (!pressed) {
+          await page.mouse.down();
+          pressed = true;
+        }
+      }
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    if (pressed) await page.mouse.up();
   }
 }

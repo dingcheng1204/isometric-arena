@@ -117,4 +117,35 @@ Tests: 139 unit tests, 13 browser tests.
 
 Known limitations: no lag compensation (you aim at where remote players are drawn, ~100 ms + half the round
 trip behind the server; slow missiles make this mostly fine); your own shots appear when the server echoes
-them (one round trip); no in-match scoreboard or timer yet (Phase 5); Render free sleeps after 15 min idle.
+them (one round trip); Render free sleeps after 15 min idle.
+
+## Phase 5 — Complete FFA ✅
+
+- [x] Match flow per room (`packages/shared/src/match.ts`): waiting (free practice, needs 2 present
+      players) → 5 s countdown → 5-minute match → 12 s results → next countdown (or waiting)
+- [x] Countdown and results freeze actions: the server uses up inputs without effect (still acked), the client
+      stops predicting, in-flight shots are cleared
+- [x] Match start resets every player: K/D/damage zeroed, full HP, ready cooldowns, a spawn each (join order)
+- [x] Ranking: kills, then fewest deaths, then damage; equal stats share a rank. Results recorded by the server
+      at the end (players still in the room, away included)
+- [x] Training dummies only while waiting, so nobody farms them for match kills
+- [x] Private rooms can choose the match length: `?room=party&match=120` (30–600 s)
+- [x] HUD: banner (waiting / countdown / match clock, red in the last 30 s), scoreboard on Tab, results
+      screen with "Next match in N s"
+- [x] Bots (`apps/server/src/bots/`): deterministic bot brain; **8 bots play a full 5-minute match** (room
+      level, simulated time) and the ranking equals the match's kill/death events; **8 socket bots finish a
+      match** on a running server and all receive the same results, matching the events they saw
+- [x] Load test CLI: `npm run bots -w @arena/server -- --url ws://… --rooms 8 --match 30`. Locally: 8 rooms ×
+      8 bots (64 players), every room's results matched its events; server tick avg 0.9 ms, worst 7.6 ms of the
+      16.7 ms budget (an 8-player room alone: ~0.013 ms per tick)
+- [x] `/healthz` reports tick timing (avg / worst over 10 s) for load tests
+- [x] e2e: a whole 30 s match in a private room — waiting, frozen countdown, clock, Tab scoreboard, a kill,
+      identical results in both browsers, next match with fresh scores
+
+Tests: 163 unit tests, 14 browser tests.
+
+## Next: Phase 5.5 — Mobile
+
+Phones in landscape: rotate prompt in portrait (fullscreen + orientation lock where the browser allows),
+touch controls (virtual stick to move, touch to aim, buttons for attack / slash / dash), HUD sized for small
+screens. Then Phase 6 (classes, real pixel art).

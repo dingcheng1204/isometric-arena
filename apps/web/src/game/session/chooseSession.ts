@@ -5,8 +5,9 @@
 //   otherwise                → offline training
 // ?name=Ding sets the player name (remembered in localStorage).
 // ?room=party joins (or opens) the private room "party" instead of a public one.
+// ?match=120 (with ?room=) sets that private room's match length in seconds, if this page opens it.
 
-import { sanitizeName, sanitizeRoomName, type ArenaMap } from '@arena/shared';
+import { MATCH, sanitizeName, sanitizeRoomName, type ArenaMap } from '@arena/shared';
 import { LocalSession } from './LocalSession';
 import { NetSession } from './NetSession';
 import type { GameSession } from './types';
@@ -24,6 +25,13 @@ export function serverUrlFromEnvironment(search: string, envUrl: string | undefi
 export function roomFromSearch(search: string): string | undefined {
   const raw = new URLSearchParams(search).get('room');
   return (raw && sanitizeRoomName(raw)) || undefined;
+}
+
+/** ?match= as a valid private match length (whole seconds, clamped to the allowed range), or undefined. */
+export function matchSecondsFromSearch(search: string): number | undefined {
+  const n = Number(new URLSearchParams(search).get('match'));
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return Math.min(MATCH.maxCustomSeconds, Math.max(MATCH.minCustomSeconds, Math.round(n)));
 }
 
 function playerName(search: string): string {
@@ -50,5 +58,13 @@ export function chooseSession(map: ArenaMap): GameSession {
   );
   if (!url) return new LocalSession(map);
   const search = window.location.search;
-  return new NetSession(url, playerName(search), map, undefined, roomFromSearch(search));
+  const room = roomFromSearch(search);
+  return new NetSession(
+    url,
+    playerName(search),
+    map,
+    undefined,
+    room,
+    room ? matchSecondsFromSearch(search) : undefined,
+  );
 }

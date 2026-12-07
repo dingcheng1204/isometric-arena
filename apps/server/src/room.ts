@@ -1,23 +1,34 @@
-// One match room: up to MAX_PLAYERS players sharing one authoritative CombatWorld.
+// One match room: up to MAX_PLAYERS players sharing one authoritative CombatWorld, playing matches
+// (waiting → countdown → playing → results, see @arena/shared match.ts).
 // The room is pure logic driven by tick(): no sockets or timers here, so it is unit-testable. Players talk
 // to it through a ClientLink (send/close) that the WebSocket layer supplies.
 
 import {
   addFighter,
   cloneWorld,
+  createMatch,
   createWorld,
+  findFighter,
+  DEFAULT_MATCH_TIMINGS,
   DUMMY_PATROL_SPEED,
+  matchActionsAllowed,
   MAX_PLAYERS,
   NET,
   NO_INPUT,
   PROTOCOL_VERSION,
+  rankPlayers,
   removeFighter,
+  resetForMatch,
   setAway,
+  stepMatch,
   stepWorld,
   type ArenaMap,
   type CombatEvent,
   type CombatWorld,
+  type FighterSpec,
   type InputsById,
+  type MatchState,
+  type MatchTimings,
   type PlayerInput,
   type ServerMessage,
 } from '@arena/shared';
@@ -53,10 +64,29 @@ export interface RoomOptions {
   withDummies?: boolean;
   /** Creates resume tokens (injected so tests are deterministic). */
   newToken: () => string;
+  /** Match phase lengths (default: 5 s countdown, 5 min match, 12 s results). */
+  timings?: MatchTimings;
 }
+
+/**
+ * Practice targets in the middle of the pillar ring, out of the lanes between spawns. Only while waiting for
+ * a match (free practice): they leave when a countdown starts, so nobody farms them for match kills.
+ */
+const TRAINING_DUMMIES: FighterSpec[] = [
+  { id: 'dummy-still', kind: 'dummy', x: 15.5, y: 15.5 },
+  {
+    id: 'dummy-patrol',
+    kind: 'dummy',
+    x: 14.5,
+    y: 13.5,
+    patrol: { ax: 14.5, ay: 13.5, bx: 16.5, by: 13.5, speed: DUMMY_PATROL_SPEED },
+  },
+];
 
 export class Room {
   readonly world: CombatWorld;
+  readonly match: MatchState = createMatch();
+  private readonly timings: MatchTimings;
   private readonly slots = new Map<string, PlayerSlot>();
   private pendingEvents: CombatEvent[] = [];
   private namesDirty = false;
@@ -69,21 +99,13 @@ export class Room {
     private readonly map: ArenaMap,
     private readonly options: RoomOptions,
   ) {
-    this.world = createWorld(
-      options.withDummies
-        ? [
-            // In the middle of the pillar ring: practice targets that stay out of the lanes between spawns.
-            { id: 'dummy-still', kind: 'dummy', x: 15.5, y: 15.5 },
-            {
-              id: 'dummy-patrol',
-              kind: 'dummy',
-              x: 14.5,
-              y: 13.5,
-              patrol: { ax: 14.5, ay: 13.5, bx: 16.5, by: 13.5, speed: DUMMY_PATROL_SPEED },
-            },
-          ]
-        : [],
-    );
+    this.timings = options.timings ?? DEFAULT_MATCH_TIMINGS;
+    this.world = createWorld(options.withDummies ? TRAINING_DUMMIES : []);
+  }
+
+  /** Every player slot (connected or away), in join order. */
+  players(): PlayerSlot[] {
+    return [...this.slots.values()];
   }
 
   get playerCount(): number {
@@ -192,6 +214,8 @@ export class Room {
 
   /** One simulation step (dt = 1/simHz), then a snapshot to every connected player when one is due. */
   tick(dt: number, nowSec: number): void {
+    this.stepMatchFlow();
+    const frozen = !matchActionsAllowed(this.match);
     const inputs: InputsById = {};
     for (const slot of this.slots.values()) {
       if (!slot.link) {
@@ -210,7 +234,8 @@ export class Room {
         continue;
       }
       slot.ackSeq = next.seq;
-      inputs[slot.playerId] = next;
+      // Countdown and results: the input is used up (and acked, so the client stays in step) but does nothing.
+      inputs[slot.playerId] = frozen ? null : next;
     }
     stepWorld(this.world, inputs, dt, this.map);
     if (this.world.events.length) this.pendingEvents.push(...this.world.events);
@@ -225,6 +250,38 @@ export class Room {
     if (this.ticksSinceSnapshot >= this.ticksPerSnapshot) {
       this.ticksSinceSnapshot = 0;
       this.broadcastSnapshot();
+    }
+  }
+
+  /** Advances the match; resets the world when a match starts and records the ranking when it ends. */
+  private stepMatchFlow(): void {
+    const transition = stepMatch(this.match, this.connectedCount, this.world.time, this.timings);
+    if (this.options.withDummies && transition) this.placeDummies(this.match.phase === 'waiting');
+    // Shots still in the air from free practice don't fly into the countdown.
+    if (transition === 'countdown') this.world.projectiles = [];
+    if (transition === 'start') {
+      resetForMatch(this.world, this.map);
+    } else if (transition === 'end') {
+      this.world.projectiles = [];
+      this.match.results = rankPlayers(
+        this.world.fighters
+          .filter((f) => f.kind === 'player')
+          .map((f) => ({
+            playerId: f.id,
+            name: this.slots.get(f.id)?.name ?? f.id,
+            kills: f.kills,
+            deaths: f.deaths,
+            damage: f.damageDealt,
+          })),
+      );
+    }
+  }
+
+  private placeDummies(present: boolean): void {
+    for (const spec of TRAINING_DUMMIES) {
+      const there = findFighter(this.world, spec.id) !== undefined;
+      if (present && !there) addFighter(this.world, spec);
+      if (!present && there) removeFighter(this.world, spec.id);
     }
   }
 
@@ -243,6 +300,7 @@ export class Room {
         fighters: this.world.fighters,
         projectiles: this.world.projectiles,
         events,
+        match: this.match,
         ...(names ? { names } : {}),
       });
     }
@@ -259,6 +317,7 @@ export class Room {
       snapshotHz: NET.snapshotHz,
       world: cloneWorld(this.world),
       names: this.names(),
+      match: this.match,
     });
   }
 

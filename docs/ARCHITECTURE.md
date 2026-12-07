@@ -102,4 +102,8 @@ things) and `recording(note)` (replayable input recording). It never exposes liv
   `chooseSession` picks one from `?offline` / `?server=` / `VITE_GAME_SERVER_URL`.
 - **Phase 4** ✅: hostile-client tests (`apps/server/src/cheating.test.ts`), fair respawn
   (`pickRespawnPoint`), away players during the resume grace (`setAway`), private rooms (`?room=`), kill feed.
-- **Phase 5**: full matches (countdown, 5-minute timer, scoreboard, results).
+- **Phase 5** ✅: matches per room (`packages/shared/src/match.ts`: phases, freeze rule, ranking, match reset;
+  the server's `Room` drives it and sends `match` in snapshots; the client's `NetModel` stops predicting while
+  frozen; `ui/matchHud.ts` shows banner, scoreboard, results). Bots in `apps/server/src/bots/` (brain, socket
+  client, load-test CLI).
+- **Phase 5.5**: mobile (landscape, touch controls).

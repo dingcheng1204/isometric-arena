@@ -2,7 +2,14 @@
 // server snapshots and interpolates everyone else (NetModel), over a Connection.
 
 import { NET_UI } from '../config/gameConfig';
-import { SIM_DT, type ArenaMap, type Fighter, type PlayerInput, type Recording } from '@arena/shared';
+import {
+  SIM_DT,
+  type ArenaMap,
+  type Fighter,
+  type MatchState,
+  type PlayerInput,
+  type Recording,
+} from '@arena/shared';
 import { Connection, type ConnectionStatus } from '../../net/connection';
 import { NetModel } from '../../net/netModel';
 import type { Frame, GameSession, SessionStatus } from './types';
@@ -22,6 +29,7 @@ export class NetSession implements GameSession {
     private readonly map: ArenaMap,
     private readonly clock: () => number = () => performance.now() / 1000,
     room?: string,
+    matchSeconds?: number,
   ) {
     this.offlineSince = clock();
     this.conn = new Connection(
@@ -42,6 +50,7 @@ export class NetSession implements GameSession {
         },
       },
       room,
+      matchSeconds,
     );
   }
 
@@ -70,6 +79,16 @@ export class NetSession implements GameSession {
     const players = Object.keys(this.model.names).filter((id) => id.startsWith('p')).length;
     const rtt = this.conn.rttMs === null ? '' : ` · ${Math.round(this.conn.rttMs)} ms`;
     return `Online · room ${this.model.roomId} · ${players} player${players === 1 ? '' : 's'}${rtt}`;
+  }
+
+  match(): MatchState | null {
+    return this.model?.match ?? null;
+  }
+
+  matchSecondsLeft(): number {
+    const m = this.model?.match;
+    if (!this.model || !m || m.phaseEndsAt < 0) return 0;
+    return Math.max(0, m.phaseEndsAt - this.model.serverNow(this.clock()));
   }
 
   names(): Record<string, string> {

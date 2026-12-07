@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roomFromSearch, serverUrlFromEnvironment } from './chooseSession';
+import { matchSecondsFromSearch, roomFromSearch, serverUrlFromEnvironment } from './chooseSession';
 
 describe('serverUrlFromEnvironment', () => {
   it('prefers ?server, then the build setting, else offline', () => {
@@ -25,5 +25,16 @@ describe('roomFromSearch', () => {
     expect(roomFromSearch('?room=')).toBeUndefined();
     expect(roomFromSearch('?room=%21%21')).toBeUndefined();
     expect(roomFromSearch('?name=x')).toBeUndefined();
+  });
+});
+
+describe('matchSecondsFromSearch', () => {
+  it('reads ?match= as whole seconds within the allowed range', () => {
+    expect(matchSecondsFromSearch('?match=90')).toBe(90);
+    expect(matchSecondsFromSearch('?match=10')).toBe(30);
+    expect(matchSecondsFromSearch('?match=9999')).toBe(600);
+    expect(matchSecondsFromSearch('?match=45.6')).toBe(46);
+    expect(matchSecondsFromSearch('?match=abc')).toBeUndefined();
+    expect(matchSecondsFromSearch('')).toBeUndefined();
   });
 });

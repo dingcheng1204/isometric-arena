@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MATCH } from './constants';
 import { NO_INPUT } from './input';
 import {
   NET,
@@ -45,6 +46,16 @@ describe('parseClientMessage', () => {
     }
     expect(sanitizeRoomName(' My Room! ')).toBe('my-room');
     expect(sanitizeRoomName('!!!')).toBe('');
+  });
+
+  it('accepts a whole-second private match length within bounds', () => {
+    const hello = (matchSeconds: unknown) =>
+      parseClientMessage(JSON.stringify({ t: 'hello', protocol: 1, name: 'A', room: 'x', matchSeconds }));
+    expect(hello(60)).toMatchObject({ matchSeconds: 60 });
+    expect(hello(MATCH.minCustomSeconds)).toMatchObject({ matchSeconds: MATCH.minCustomSeconds });
+    for (const bad of [MATCH.minCustomSeconds - 1, MATCH.maxCustomSeconds + 1, 45.5, '60', null]) {
+      expect(hello(bad), String(bad)).toBeNull();
+    }
   });
 
   it('accepts a batch of valid inputs', () => {
