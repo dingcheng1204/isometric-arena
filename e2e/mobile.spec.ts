@@ -13,7 +13,7 @@ import {
   walkTo,
   type OnlineSnap,
 } from './online';
-import { fingers, phoneContext, type Fingers } from './touch';
+import { fingers, phoneContext, rotate, type Fingers } from './touch';
 
 // Phase 5.5: phones. Portrait asks to turn the phone; in landscape the touch controls move, aim and fire,
 // and a phone can play a whole match against a desktop player.
@@ -77,7 +77,7 @@ test.describe('Phase 5.5 mobile', () => {
       .toEqual({ enabled: true, portraitBlocked: true });
     await expect(page.locator('#rotate-prompt')).toBeVisible();
 
-    await page.setViewportSize({ width: 839, height: 412 });
+    await rotate(page, 'landscape');
     await expect.poll(async () => (await phoneSnap(page)).touch.portraitBlocked).toBe(false);
     await expect(page.locator('#rotate-prompt')).toBeHidden();
     await expect(page.locator('#touch-controls .btn.skill')).toBeVisible();
@@ -113,7 +113,7 @@ test.describe('Phase 5.5 mobile', () => {
     await f.up(3);
 
     // Back to portrait: input is ignored.
-    await page.setViewportSize({ width: 412, height: 839 });
+    await rotate(page, 'portrait');
     await expect.poll(async () => (await phoneSnap(page)).touch.portraitBlocked).toBe(true);
     const frozen = (await phoneSnap(page)).player!;
     await f.drag(1, 100, 500, 0, 50);

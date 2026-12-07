@@ -8,10 +8,20 @@ import { devices, type Browser, type BrowserContext, type Page } from '@playwrig
 export async function phoneContext(browser: Browser, landscape: boolean): Promise<BrowserContext> {
   const pixel = devices['Pixel 7'];
   const { width, height } = pixel.viewport;
-  return browser.newContext({
-    ...pixel,
-    viewport: landscape ? { width: height, height: width } : { width, height },
-  });
+  // The screen turns with the phone too: the game asks for fullscreen on the first touch, and a fullscreen
+  // window takes the screen's size — a portrait screen would put a landscape game back into portrait.
+  const size = landscape ? { width: height, height: width } : { width, height };
+  return browser.newContext({ ...pixel, viewport: size, screen: size });
+}
+
+/**
+ * Turns the phone: leaves fullscreen (the game may have entered it on the first touch, and a fullscreen
+ * window can't be resized), then resizes the viewport.
+ */
+export async function rotate(page: Page, to: 'portrait' | 'landscape'): Promise<void> {
+  await page.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : undefined));
+  const s = devices['Pixel 7'].viewport;
+  await page.setViewportSize(to === 'portrait' ? s : { width: s.height, height: s.width });
 }
 
 export interface Fingers {
