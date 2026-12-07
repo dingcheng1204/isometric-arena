@@ -1,52 +1,23 @@
-// One Graphics object per obstacle tile, placed at the tile's ground anchor and depth-sorted by it.
+// One sprite per obstacle tile (pixel art from tools/art/world.py), placed at the tile's ground anchor and
+// depth-sorted by it.
 
-import Phaser from 'phaser';
-import { tileAnchor, worldToScreen, type ArenaMap, type Obstacle } from '@arena/shared';
-import { COLORS } from '../config/gameConfig';
-import { drawIsoBox } from '../isometric/isoShapes';
+import type Phaser from 'phaser';
+import { tileAnchor, worldToScreen, type ArenaMap, type ObstacleKind } from '@arena/shared';
 import { applyDepth } from './depthSort';
 
-function drawObstacle(g: Phaser.GameObjects.Graphics, o: Obstacle): void {
-  const outline = COLORS.player.outline;
-  switch (o.kind) {
-    case 'pillar':
-      drawIsoBox(g, 0.62, 10, COLORS.pillar, outline); // plinth
-      drawIsoBox(g, 0.42, 64, COLORS.pillar, outline); // shaft
-      g.translateCanvas(0, -64);
-      drawIsoBox(g, 0.6, 8, COLORS.pillar, outline); // capital
-      g.translateCanvas(0, 64);
-      break;
-    case 'wall':
-      drawIsoBox(g, 1, 40, COLORS.wall, outline);
-      break;
-    case 'rock':
-      drawIsoBox(g, 0.6, 14, COLORS.rock, outline);
-      break;
-    case 'tree': {
-      g.fillStyle(COLORS.shadow, 0.25);
-      g.fillEllipse(0, 2, 44, 20);
-      drawIsoBox(g, 0.22, 30, COLORS.trunk, outline);
-      const [dark, mid, light] = COLORS.canopy;
-      g.fillStyle(dark, 1);
-      g.fillCircle(0, -46, 22);
-      g.fillStyle(mid, 1);
-      g.fillCircle(-6, -52, 16);
-      g.fillStyle(light, 1);
-      g.fillCircle(-9, -58, 8);
-      g.lineStyle(1, outline, 0.5);
-      g.strokeCircle(0, -46, 22);
-      break;
-    }
-  }
-}
+export const OBSTACLES_TEXTURE_KEY = 'world-obstacles';
+/** Cell size in obstacles.png, and where the tile centre sits in each cell. */
+export const OBSTACLE_CELL = { width: 80, height: 128, anchorX: 40, anchorY: 112 } as const;
+const FRAME: Record<ObstacleKind, number> = { pillar: 0, wall: 1, rock: 2, tree: 3 };
 
-export function createObstacles(scene: Phaser.Scene, map: ArenaMap): Phaser.GameObjects.Graphics[] {
+export function createObstacles(scene: Phaser.Scene, map: ArenaMap): Phaser.GameObjects.Image[] {
   return map.obstacles.map((o) => {
     const anchor = tileAnchor(o.tx, o.ty);
     const p = worldToScreen(anchor.x, anchor.y);
-    const g = scene.add.graphics({ x: p.x, y: p.y });
-    drawObstacle(g, o);
-    applyDepth(g, anchor.x, anchor.y);
-    return g;
+    const img = scene.add
+      .image(p.x, p.y, OBSTACLES_TEXTURE_KEY, FRAME[o.kind])
+      .setOrigin(OBSTACLE_CELL.anchorX / OBSTACLE_CELL.width, OBSTACLE_CELL.anchorY / OBSTACLE_CELL.height);
+    applyDepth(img, anchor.x, anchor.y);
+    return img;
   });
 }

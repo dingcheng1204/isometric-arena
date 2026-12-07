@@ -96,15 +96,42 @@ export async function requireServerFeatures(...wanted: ServerFeature[]): Promise
   );
 }
 
+/**
+ * Opens the game and waits until it is running: the scene loads its art first, and until then there is no
+ * snapshot to read.
+ */
+export async function gotoGame(page: Page, url: string, timeoutMs = 30_000): Promise<void> {
+  await page.goto(url);
+  await page.waitForFunction(
+    () => {
+      const a = (window as unknown as { __arena?: { snapshot(): unknown } }).__arena;
+      return !!a && a.snapshot() !== null;
+    },
+    null,
+    { timeout: timeoutMs },
+  );
+}
+
 /** A private room name nobody else will use. */
 export function freshRoom(label: string): string {
   return `e2e-${label}-${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`.slice(0, 24);
 }
 
+/** The game's snapshot; right after a page (re)load it first waits for the game to finish loading its art. */
 export async function snap(page: Page): Promise<OnlineSnap> {
-  return page.evaluate(() =>
-    (window as unknown as { __arena: { snapshot(): OnlineSnap } }).__arena.snapshot(),
+  const read = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __arena?: { snapshot(): OnlineSnap | null } }).__arena?.snapshot() ?? null,
+    );
+  const s = await read();
+  if (s) return s;
+  await page.waitForFunction(
+    () => (window as unknown as { __arena?: { snapshot(): unknown } }).__arena?.snapshot() != null,
+    null,
+    { timeout: 30_000 },
   );
+  return (await read())!;
 }
 
 /** Opens the game as `name` in its own browser context (own storage → own resume token) and waits online. */
@@ -119,7 +146,7 @@ export async function joinAs(
   const context = await browser.newContext();
   const page = await context.newPage();
   const match = matchSeconds ? `&match=${matchSeconds}` : '';
-  await page.goto(`/?server=${encodeURIComponent(serverUrl)}&name=${name}&room=${room}${match}${extra}`);
+  await gotoGame(page, `/?server=${encodeURIComponent(serverUrl)}&name=${name}&room=${room}${match}${extra}`);
   await expect.poll(async () => (await snap(page)).status, { timeout: joinTimeout }).toBe('online');
   return page;
 }

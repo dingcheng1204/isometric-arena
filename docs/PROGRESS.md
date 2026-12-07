@@ -220,7 +220,25 @@ Tests: 183 unit tests, 19 browser tests.
 
 Tests: 221 unit tests, 27 browser tests.
 
-## Next: Phase 6c — Art & map
+## Phase 6c — Art & map ✅
 
-Real original pixel art in the approved v2/v3 style (8 directions, attack swings, skill effects), final map.
-Then balance from playtesting.
+- [x] Original pixel art drawn in code (`tools/art/`, Python + Pillow), in the approved v2/v3 style:
+      cool palette, 4-step shading, rim light, outlines and a separate glow layer drawn additively
+- [x] Characters: a sheet per class with a front and a back view (mirrored for the other side, so a fighter
+      faces down-right, down-left, up-right or up-left), idle, 4-frame walk, 6-frame attack swing, hurt and
+      down frames; sprites replace the placeholder shapes
+- [x] Animation follows the fighter: walk when moving or dashing, the swing on every shot, strike and skill
+      wind-up, hurt when hit, down when defeated; facing from the aim
+- [x] Map: textured ground tiles (grass variants, darker border, a flagstone ring around the pillars,
+      glowing runes on the 8 spawn points), pixel-art pillars (with a glowing rune), walls, rocks and trees.
+      The layout is unchanged (balanced for 8 players, and the e2e tests walk its lanes)
+- [x] The floor is still baked into one texture (drawn from the tile sheet on a canvas)
+- [x] e2e `art.spec.ts`: every sheet loads (no failed requests), walk / swing / facing; online helpers
+      wait for the art to load before reading the game
+
+Tests: 225 unit tests, 29 browser tests.
+
+## Next
+
+Balance from playtesting; true side views (8 drawn directions) and skill-specific character poses can
+come with feedback. Then Phase 7 — persistence & accounts.

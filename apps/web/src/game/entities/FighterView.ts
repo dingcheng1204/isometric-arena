@@ -3,28 +3,45 @@
 // anchor), and everything is drawn upward from there.
 
 import Phaser from 'phaser';
-import { CLASS_INFO } from '../classes/classInfo';
-import { isClassId, worldToScreen, type Fighter } from '@arena/shared';
+import { worldToScreen, type Fighter } from '@arena/shared';
+import {
+  animKey,
+  CHAR_FRAME,
+  facingFromAngle,
+  glowAnimKey,
+  glowKey,
+  sheetKey,
+  type CharState,
+} from './characterArt';
 import { COLORS, COMBAT_FX, FEEL, AWAY_ALPHA } from '../config/gameConfig';
 import { circleEllipseSize, drawIsoBox, fillPolygon } from '../isometric/isoShapes';
 import { applyDepth } from '../systems/depthSort';
 
 /** How far above the feet the HP bar sits, per kind (px). */
-const HP_BAR_Y: Record<Fighter['kind'], number> = { player: -50, dummy: -48, turret: -58 };
+const HP_BAR_Y: Record<Fighter['kind'], number> = { player: -58, dummy: -48, turret: -58 };
+/** One attack swing (6 frames at 20 fps). */
+const ATTACK_ANIM_SECONDS = 0.3;
+/** Slower than this (tiles/s) counts as standing still. */
+const WALK_ANIM_MIN_SPEED = 0.5;
 
 export class FighterView {
   readonly container: Phaser.GameObjects.Container;
   /** Interpolated world position currently on screen. */
   readonly renderPos = { x: 0, y: 0 };
-  private readonly body: Phaser.GameObjects.Graphics;
+  /** Players: the animated class sprite. Dummies and turrets: a drawn shape. */
+  private readonly body: Phaser.GameObjects.Graphics | Phaser.GameObjects.Sprite;
+  /** Players: emissive parts of the sprite (visor, eyes, runes), drawn additively on top. */
+  private readonly glow: Phaser.GameObjects.Sprite | null = null;
   private readonly hpBar: Phaser.GameObjects.Graphics;
   private readonly collisionOutline: Phaser.GameObjects.Ellipse;
   private readonly respawnText: Phaser.GameObjects.Text;
   private readonly nameText: Phaser.GameObjects.Text;
   private readonly aura: Phaser.GameObjects.Graphics;
-  private facingLeft = false;
   private lastHp = -1;
   private drawnClass = '';
+  /** Attack swing plays until this world time (started by playAttack). */
+  private attackUntil = -1;
+  private animNow = '';
   private hiddenNow = false;
 
   constructor(
@@ -46,10 +63,19 @@ export class FighterView {
       .setStrokeStyle(1, COLORS.collision, 0.9)
       .setVisible(false);
     this.aura = scene.add.graphics();
-    this.body = scene.add.graphics();
-    if (kind === 'player') drawPlayer(this.body, 'classic');
-    else if (kind === 'dummy') drawDummy(this.body);
-    else drawTurret(this.body);
+    if (kind === 'player') {
+      const origin = { x: CHAR_FRAME.feetX / CHAR_FRAME.width, y: CHAR_FRAME.feetY / CHAR_FRAME.height };
+      this.body = scene.add.sprite(0, 0, sheetKey('classic')).setOrigin(origin.x, origin.y);
+      this.glow = scene.add
+        .sprite(0, 0, glowKey('classic'))
+        .setOrigin(origin.x, origin.y)
+        .setBlendMode(Phaser.BlendModes.ADD);
+    } else {
+      const g = scene.add.graphics();
+      if (kind === 'dummy') drawDummy(g);
+      else drawTurret(g);
+      this.body = g;
+    }
     this.hpBar = scene.add.graphics();
     this.respawnText = scene.add
       .text(0, HP_BAR_Y[kind] - 6, '', { fontFamily: 'monospace', fontSize: '11px', color: '#ffffff' })
@@ -73,6 +99,7 @@ export class FighterView {
       this.collisionOutline,
       this.aura,
       this.body,
+      ...(this.glow ? [this.glow] : []),
       this.hpBar,
       this.respawnText,
       this.nameText,
@@ -92,13 +119,17 @@ export class FighterView {
     this.container.setAlpha(f.away ? AWAY_ALPHA : 1);
     if (f.kind === 'player' && f.classId !== this.drawnClass) {
       this.drawnClass = f.classId;
-      this.body.clear();
-      drawPlayer(this.body, f.classId);
+      this.animNow = '';
     }
     this.drawAura(f, worldTime);
+    if (f.kind === 'player') this.animate(f, worldTime);
 
     if (!f.alive) {
-      this.body.setAlpha(0.25);
+      // Players lie on the ground (their "down" frame); dummies and turrets fade.
+      this.body.setAlpha(f.kind === 'player' ? 0.8 : 0.25);
+      this.body.setBlendMode(Phaser.BlendModes.NORMAL);
+      this.body.setScale(1);
+      this.glow?.setAlpha(0);
       this.hpBar.setVisible(false);
       this.respawnText
         .setText(`respawn ${Math.max(0, f.respawnAt - worldTime).toFixed(1)}s`)
@@ -114,11 +145,47 @@ export class FighterView {
     this.body.setBlendMode(flashing ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
     this.body.setScale(flashing ? FEEL.hitPopScale : 1);
     this.body.setAlpha(flashing ? 1 : protectedNow ? (Math.floor(worldTime * 20) % 2 ? 0.55 : 0.9) : 1);
+    this.glow?.setAlpha(this.body.alpha);
+    this.glow?.setScale(this.body.scaleX, this.body.scaleY);
 
     if (f.hp !== this.lastHp) {
       this.lastHp = f.hp;
       this.drawHpBar(f.hp / f.maxHp);
     }
+  }
+
+  /** Starts the attack swing (a shot, a strike or a skill wind-up by this fighter). */
+  playAttack(worldTime: number): void {
+    this.attackUntil = worldTime + ATTACK_ANIM_SECONDS;
+    this.animNow = '';
+  }
+
+  /** The animation this player's state calls for, facing where they aim. */
+  get animation(): string {
+    return this.animNow;
+  }
+
+  private animate(f: Fighter, worldTime: number): void {
+    const body = this.body as Phaser.GameObjects.Sprite;
+    const { view, flipX } = facingFromAngle(f.facing);
+    const moving = Math.hypot(f.vx, f.vy) > WALK_ANIM_MIN_SPEED;
+    const hurt = f.lastHitAt >= 0 && worldTime - f.lastHitAt < COMBAT_FX.hitFlashSeconds;
+    const state: CharState = !f.alive
+      ? 'down'
+      : worldTime < this.attackUntil
+        ? 'attack'
+        : hurt
+          ? 'hurt'
+          : moving || f.dash
+            ? 'walk'
+            : 'idle';
+    const key = animKey(f.classId, view, state);
+    body.setFlipX(flipX);
+    this.glow?.setFlipX(flipX);
+    if (key === this.animNow) return;
+    this.animNow = key;
+    body.play(key);
+    this.glow?.play(glowAnimKey(f.classId, view, state));
   }
 
   /**
@@ -131,7 +198,10 @@ export class FighterView {
       this.hiddenNow = hide;
       this.container.setVisible(!hide);
     }
-    if (mode === 'self') this.body.setAlpha(0.35);
+    if (mode === 'self') {
+      this.body.setAlpha(0.35);
+      this.glow?.setAlpha(0.35);
+    }
   }
 
   get hidden(): boolean {
@@ -169,15 +239,6 @@ export class FighterView {
     }
   }
 
-  /** Mirrors the placeholder sprite toward the aim. Real 8-direction sprites replace this in Phase 6. */
-  setAimScreenDx(screenDx: number): void {
-    const left = screenDx < 0;
-    if (left !== this.facingLeft) {
-      this.facingLeft = left;
-      this.body.setScale(left ? -1 : 1, 1);
-    }
-  }
-
   /** Name shown above the HP bar (online players); empty hides it. */
   setName(name: string): void {
     if (this.nameText.text === name) return;
@@ -206,106 +267,6 @@ export class FighterView {
 }
 
 /** A chunky placeholder knight, ~40 px tall, feet at (0, 0). */
-/**
- * Placeholder fighter, a different silhouette per class (cape colour + weapon) until the real pixel art
- * (Phase 6c). Feet at (0, 0), drawn upward.
- */
-function drawPlayer(g: Phaser.GameObjects.Graphics, classId: string): void {
-  const c = COLORS.player;
-  const info = isClassId(classId) ? CLASS_INFO[classId] : null;
-  const cape = info?.color ?? c.cape;
-  const accent = info?.accent ?? c.body;
-  fillPolygon(
-    g,
-    [
-      { x: -9, y: -30 },
-      { x: 5, y: -30 },
-      { x: 8, y: -6 },
-      { x: -12, y: -6 },
-    ],
-    cape,
-  );
-  g.fillStyle(c.bodyShade, 1);
-  g.fillRect(-6, -10, 5, 10);
-  g.fillRect(1, -10, 5, 10);
-  g.fillStyle(
-    classId === 'knight' ? c.body : classId === 'rogue' ? 0x3a3f4c : classId === 'mage' ? 0x5b3a9a : c.body,
-    1,
-  );
-  g.fillRect(-8, -26, 16, 17);
-  g.fillStyle(c.bodyShade, 1);
-  g.fillRect(2, -26, 6, 17);
-  g.fillStyle(c.head, 1);
-  g.fillRect(-6, -38, 12, 12);
-  g.fillStyle(c.hair, 1);
-  g.fillRect(-6, -40, 12, 4);
-  g.fillRect(-7, -38, 3, 6);
-  g.fillStyle(c.outline, 1);
-  g.fillRect(3, -33, 2, 2);
-  g.lineStyle(1, c.outline, 0.8);
-  g.strokeRect(-8, -26, 16, 17);
-  g.strokeRect(-6, -38, 12, 12);
-
-  switch (classId) {
-    case 'knight': // helmet crest, sword up on the right, round shield on the left
-      g.fillStyle(accent, 1);
-      g.fillRect(-7, -42, 14, 5);
-      g.fillStyle(0xd8402e, 1);
-      g.fillRect(-1, -47, 3, 6);
-      g.fillStyle(0xe8ecf2, 1);
-      g.fillRect(10, -40, 3, 24);
-      g.fillStyle(0x8a6a3a, 1);
-      g.fillRect(8, -17, 7, 3);
-      g.fillStyle(cape, 1);
-      g.fillCircle(-11, -18, 7);
-      g.lineStyle(2, accent, 1);
-      g.strokeCircle(-11, -18, 7);
-      break;
-    case 'ranger': // hood, bow on the left, quiver
-      g.fillStyle(cape, 1);
-      g.fillRect(-7, -42, 14, 6);
-      g.fillRect(-8, -38, 3, 8);
-      g.lineStyle(2, accent, 1);
-      g.beginPath();
-      g.arc(-10, -20, 13, -1.25, 1.25, false);
-      g.strokePath();
-      g.lineStyle(1, 0xf0f0f0, 0.9);
-      g.lineBetween(-5, -32, -5, -8);
-      g.fillStyle(0x7a5232, 1);
-      g.fillRect(6, -34, 4, 14);
-      break;
-    case 'mage': // pointed hat, staff with a glowing orb
-      fillPolygon(
-        g,
-        [
-          { x: -10, y: -38 },
-          { x: 10, y: -38 },
-          { x: 2, y: -56 },
-        ],
-        cape,
-      );
-      g.fillStyle(0x7a5232, 1);
-      g.fillRect(11, -44, 3, 40);
-      g.fillStyle(accent, 1);
-      g.fillCircle(12.5, -46, 4);
-      g.fillStyle(0xffffff, 0.8);
-      g.fillCircle(11.5, -47, 1.5);
-      break;
-    case 'rogue': // hood and scarf, a dagger in each hand
-      g.fillStyle(cape, 1);
-      g.fillRect(-7, -42, 14, 7);
-      g.fillRect(-8, -38, 3, 9);
-      g.fillStyle(accent, 1);
-      g.fillRect(-6, -28, 12, 3);
-      g.fillStyle(0xe8ecf2, 1);
-      g.fillRect(10, -20, 2, 9);
-      g.fillRect(-12, -20, 2, 9);
-      break;
-    default:
-      break;
-  }
-}
-
 /** Straw training dummy on a wooden post, with a target painted on. */
 function drawDummy(g: Phaser.GameObjects.Graphics): void {
   const c = COLORS.dummy;

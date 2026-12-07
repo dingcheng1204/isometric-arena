@@ -1,9 +1,11 @@
-// Draws the arena floor, the optional debug grid and coordinate labels.
+// Draws the arena floor (pixel-art tiles from tools/art/world.py), the optional debug grid and coordinate
+// labels.
 
 import Phaser from 'phaser';
 import { DEPTH_GROUND, DEPTH_GROUND_OVERLAY, worldToScreen, type ArenaMap } from '@arena/shared';
 import { COLORS, DEBUG } from '../config/gameConfig';
-import { diamond, fillPolygon, strokePolygon } from '../isometric/isoShapes';
+import { diamond, strokePolygon } from '../isometric/isoShapes';
+import { FLOOR_TILE, floorFrame } from './floorTiles';
 
 export interface GroundLayers {
   /** The whole floor baked into one texture: drawing ~2,700 primitives every frame was slow on weak GPUs. */
@@ -14,6 +16,8 @@ export interface GroundLayers {
 }
 
 const FLOOR_TEXTURE_KEY = 'arena-floor';
+/** Ground tile sheet (tools/art/world.py), loaded by the scene. */
+export const TILES_TEXTURE_KEY = 'world-tiles';
 /** Extra pixels around the baked floor so edge lines aren't clipped. */
 const FLOOR_PAD = 2;
 
@@ -31,31 +35,24 @@ export function createGround(scene: Phaser.Scene, map: ArenaMap): GroundLayers {
   const texW = Math.ceil(maxX - minX) + FLOOR_PAD * 2;
   const texH = Math.ceil(maxY) + FLOOR_PAD * 2;
 
-  const floorGfx = scene.add.graphics();
-  floorGfx.translateCanvas(-minX + FLOOR_PAD, FLOOR_PAD);
+  // Bake the tiles into one canvas texture (one image to draw instead of 900).
+  const canvas = document.createElement('canvas');
+  canvas.width = texW;
+  canvas.height = texH;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  const tiles = scene.textures.get(TILES_TEXTURE_KEY).getSourceImage() as CanvasImageSource;
+  const { width: tw, height: th } = FLOOR_TILE;
   for (let ty = 0; ty < map.height; ty++) {
     for (let tx = 0; tx < map.width; tx++) {
       const c = tileCenter(tx, ty);
-      const edge = tx === 0 || ty === 0 || tx === map.width - 1 || ty === map.height - 1;
-      const checker = (tx + ty) % 2 === 0;
-      const color = edge
-        ? checker
-          ? COLORS.grassEdgeA
-          : COLORS.grassEdgeB
-        : checker
-          ? COLORS.grassA
-          : COLORS.grassB;
-      const d = diamond(c.x, c.y);
-      fillPolygon(floorGfx, d, color);
-      // A 1-px light edge on the back two sides gives the tiles a pixel-art bevel.
-      floorGfx.lineStyle(1, COLORS.tileHighlight, 0.35);
-      floorGfx.lineBetween(d[3].x, d[3].y, d[0].x, d[0].y);
-      floorGfx.lineBetween(d[0].x, d[0].y, d[1].x, d[1].y);
+      const x = Math.round(c.x - tw / 2 - minX + FLOOR_PAD);
+      const y = Math.round(c.y - th / 2 + FLOOR_PAD);
+      ctx.drawImage(tiles, floorFrame(map, tx, ty) * tw, 0, tw, th, x, y, tw, th);
     }
   }
   if (scene.textures.exists(FLOOR_TEXTURE_KEY)) scene.textures.remove(FLOOR_TEXTURE_KEY);
-  floorGfx.generateTexture(FLOOR_TEXTURE_KEY, texW, texH);
-  floorGfx.destroy();
+  scene.textures.addCanvas(FLOOR_TEXTURE_KEY, canvas);
   const floor = scene.add
     .image(minX - FLOOR_PAD, -FLOOR_PAD, FLOOR_TEXTURE_KEY)
     .setOrigin(0, 0)
