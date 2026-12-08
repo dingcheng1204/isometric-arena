@@ -33,6 +33,24 @@ function run(state: MoverState, k: MoveKeys, seconds: number, map = openMap()): 
 const start: MoverState = { x: 50, y: 50, vx: 0, vy: 0 };
 
 describe('keysToWorldDir', () => {
+  it('turns with the view when viewYaw is set: W walks away from the camera, D to its right', () => {
+    // camera behind the target on +y (yaw 0): W walks towards −y, D towards +x
+    const w0 = keysToWorldDir(keys({ up: true, viewYaw: 0 }));
+    expect(w0.x).toBeCloseTo(0, 12);
+    expect(w0.y).toBeCloseTo(-1, 12);
+    const d0 = keysToWorldDir(keys({ right: true, viewYaw: 0 }));
+    expect(d0.x).toBeCloseTo(1, 12);
+    expect(d0.y).toBeCloseTo(0, 12);
+    // a quarter turn: camera on +x, so W walks towards −x and D towards −y
+    const w1 = keysToWorldDir(keys({ up: true, viewYaw: Math.PI / 2 }));
+    expect(w1.x).toBeCloseTo(-1, 12);
+    expect(w1.y).toBeCloseTo(0, 12);
+    const d1 = keysToWorldDir(keys({ right: true, viewYaw: Math.PI / 2 }));
+    expect(d1.y).toBeCloseTo(-1, 12);
+    const diag = keysToWorldDir(keys({ up: true, right: true, viewYaw: 1.1 }));
+    expect(Math.hypot(diag.x, diag.y)).toBeCloseTo(1, 12);
+  });
+
   it('returns a unit vector for every one of the 8 directions', () => {
     for (const [, k] of ALL_8) {
       const d = keysToWorldDir(k);

@@ -32,6 +32,15 @@ uniform float uSwing;        // attack swing 0..1
 uniform int uSteps;
 uniform int uShadows;
 uniform vec3 uSun;
+// P1: other fighters, projectiles and ground marks (telegraphs, landed hits)
+uniform vec4 uActor[8];      // x, height, y, yaw
+uniform vec4 uActorInfo[8];  // kind (1 dummy, 2 turret), hit flash 0..1, -, -
+uniform int uActorCount;
+uniform vec4 uShot[16];      // x, height, y, radius
+uniform int uShotCount;
+uniform vec4 uMark[8];       // x, y, radius, kind (0 telegraph, 1 hit flash)
+uniform int uMarkCount;
+uniform float uHeroFlash;
 
 layout(location = 0) out vec4 outA; // material/255, light, depth hi, depth lo
 layout(location = 1) out vec4 outB; // normal*0.5+0.5, object (0 sky, .33 ground, .66 prop, 1 hero)
@@ -183,6 +192,36 @@ vec2 hero(vec3 p) {
   return r;
 }
 
+// A straw training dummy on a post, or a stone turret with a glowing eye. Local frame: feet at origin.
+vec2 actor(vec3 p, int i) {
+  vec3 q = p - uActor[i].xyz;
+  float bound = length(q - vec3(0.0, 0.8, 0.0)) - 1.2;
+  if (bound > 0.3) return vec2(bound, 0.0);
+  float c = cos(uActor[i].w), s = sin(uActor[i].w);
+  q.xz = mat2(c, s, -s, c) * q.xz;
+  vec2 r = vec2(1e5, 0.0);
+  float kind = uActorInfo[i].x;
+  if (kind < 1.5) {
+    float post = sdCapsule(q, vec3(0.0), vec3(0.0, 1.1, 0.0), 0.05);
+    float bar = sdCapsule(q, vec3(-0.42, 1.05, 0.0), vec3(0.42, 1.05, 0.0), 0.045);
+    float wood = min(post, bar);
+    if (wood < r.x) r = vec2(wood, 16.0);
+    float sack = sdEllipsoid(q - vec3(0.0, 0.92, 0.0), vec3(0.26, 0.34, 0.2));
+    float head = length(q - vec3(0.0, 1.42, 0.0)) - 0.16;
+    float straw = smin(sack, head, 0.05);
+    if (straw < r.x) r = vec2(straw, 32.0);
+  } else {
+    float base = sdRoundBox(q - vec3(0.0, 0.35, 0.0), vec3(0.32, 0.35, 0.32), 0.06);
+    float neck = sdCapsule(q, vec3(0.0, 0.7, 0.0), vec3(0.0, 1.05, 0.0), 0.16);
+    float stone = smin(base, neck, 0.08);
+    if (stone < r.x) r = vec2(stone, 22.0);
+    float eye = length(q - vec3(0.0, 1.18, 0.12)) - 0.14;
+    if (eye < r.x) r = vec2(eye, 33.0);
+  }
+  if (uActorInfo[i].y > 0.5) r.y = 29.0;
+  return r;
+}
+
 // Whole scene. Returns (distance, material). The heightfield part is not a true distance, so it is
 // scaled down to keep the march from stepping through hills.
 vec2 scene(vec3 p, out float obj) {
@@ -195,7 +234,18 @@ vec2 scene(vec3 p, out float obj) {
     if (pr.x < r.x) { r = pr; obj = 0.66; }
   }
   vec2 h = hero(p);
+  if (uHeroFlash > 0.5 && h.x < 0.3) h.y = 29.0;
   if (h.x < r.x) { r = h; obj = 1.0; }
+  for (int i = 0; i < 8; i++) {
+    if (i >= uActorCount) break;
+    vec2 a = actor(p, i);
+    if (a.x < r.x) { r = a; obj = 0.95; }
+  }
+  for (int i = 0; i < 16; i++) {
+    if (i >= uShotCount) break;
+    float d = length(p - uShot[i].xyz) - uShot[i].w;
+    if (d < r.x) { r = vec2(d, 31.0); obj = 1.0; }
+  }
   return r;
 }
 
@@ -265,6 +315,13 @@ void main() {
     n = mat == 5.0 ? vec3(0.0, 1.0, 0.0) : terrainNormal(p.xz);
     // steep slopes show bare rock (cliffs), whatever grows above them
     if (mat != 5.0 && mat != 4.0 && n.y < 0.7 && raw > uSea + 0.12) mat = 3.0;
+    // ground marks: a filled warning disc with an inked rim, or a brief flash where a blow landed
+    for (int i = 0; i < 8; i++) {
+      if (i >= uMarkCount) break;
+      float dm = length(p.xz - uMark[i].xy);
+      float rr = uMark[i].z;
+      if (dm < rr) mat = (dm > rr - 0.09 || uMark[i].w > 0.5) ? 31.0 : 30.0;
+    }
   } else {
     n = sceneNormal(p, t);
   }
@@ -295,7 +352,7 @@ uniform vec3 uInkHero;
 uniform vec3 uShadeTint;
 uniform vec3 uHighlight;
 uniform float uHighlightOn;
-uniform vec3 uMat[32];
+uniform vec3 uMat[40];
 
 out vec4 fragColor;
 
@@ -349,6 +406,7 @@ float edge(vec2 px, float r) {
     e = max(e, smoothstep(0.75, 0.45, dot(o.n, c.n)) * step(0.01, c.obj));
     e = max(e, step(0.05, abs(o.obj - c.obj)));
     if (c.obj > 0.9 && o.mat != c.mat) e = max(e, 0.55);
+    if (c.obj > 0.0 && c.obj < 0.4 && (o.mat >= 30.0) != (c.mat >= 30.0)) e = max(e, 0.75);
   }
   return e;
 }

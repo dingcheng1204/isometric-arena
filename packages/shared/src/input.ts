@@ -9,6 +9,11 @@ export interface MoveKeys {
   down: boolean;
   left: boolean;
   right: boolean;
+  /**
+   * Set when the view can turn (the 3D hand-drawn client): the camera's yaw around the ground, radians.
+   * W then walks away from the camera and D to its right. Missing = the fixed isometric screen mapping.
+   */
+  viewYaw?: number;
 }
 
 export interface PlayerInput extends MoveKeys {
@@ -66,6 +71,13 @@ export function keysToScreenAxis(keys: MoveKeys): Vec2 {
 export function keysToWorldDir(keys: MoveKeys): Vec2 {
   const s = keysToScreenAxis(keys);
   if (s.x === 0 && s.y === 0) return { x: 0, y: 0 };
+  if (keys.viewYaw !== undefined) {
+    // forward = from the camera towards what it looks at; the camera sits at (sin yaw, cos yaw) from it
+    const c = Math.cos(keys.viewYaw);
+    const sn = Math.sin(keys.viewYaw);
+    const f = -s.y;
+    return normalize(-sn * f + c * s.x, -c * f - sn * s.x);
+  }
   const w = screenDirToWorld(s.x, s.y);
   return normalize(w.x, w.y);
 }

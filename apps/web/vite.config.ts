@@ -46,7 +46,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
       // proto.html: the P0 hand-drawn prototype (open-world redesign), a separate page.
-      input: { main: 'index.html', proto: 'proto.html' },
+      input: { main: 'index.html', proto: 'proto.html', play: 'play.html' },
       output: {
         manualChunks: (id) => (id.includes('node_modules/phaser') ? 'phaser' : undefined),
       },
