@@ -9,8 +9,11 @@
 //      figure. Strokes re-lay six times a second ("boil"); far away, less is laid until the page is blank.
 
 export const FULLSCREEN_VS = /* glsl */ `#version 300 es
-const vec2 P[3] = vec2[3](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-void main() { gl_Position = vec4(P[gl_VertexID], 0.0, 1.0); }
+// one triangle covering the screen; no array constructor (some phone GPU drivers reject them)
+void main() {
+  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+  gl_Position = vec4(p, 0.0, 1.0);
+}
 `;
 
 export const WORLD_FS = /* glsl */ `#version 300 es
@@ -398,9 +401,11 @@ float strokes(vec2 p, float ang, float sp, float width, float seed) {
 float edge(vec2 px, float r) {
   G c = fetchG(px);
   float e = 0.0;
-  vec2 offs[4] = vec2[4](vec2(r, 0.0), vec2(-r, 0.0), vec2(0.0, r), vec2(0.0, -r));
+  // four neighbours, computed (some phone GPU drivers reject array constructors)
   for (int i = 0; i < 4; i++) {
-    G o = fetchG(px + offs[i]);
+    float s = (i < 2) ? 1.0 : -1.0;
+    vec2 off = (i == 0 || i == 2) ? vec2(s * r, 0.0) : vec2(0.0, s * r);
+    G o = fetchG(px + off);
     float dd = abs(o.depth - c.depth) / max(0.004, c.depth);
     e = max(e, smoothstep(0.06, 0.16, dd));
     e = max(e, smoothstep(0.75, 0.45, dot(o.n, c.n)) * step(0.01, c.obj));
