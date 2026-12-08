@@ -275,6 +275,9 @@ https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
 - [x] HUD: five skill slots with cooldown hatching, HP bar, floating damage numbers; 1–4 switch class
 - [x] e2e `play.spec.ts`: all 4 classes use LMB / Q / E / R (`?training=fast`), blows land on the dummy,
       view-relative walking and dash
+- [x] Right click + WASD: instant 3-tile hop in the held direction (2 s cooldown, stops at walls, 0.1 s
+      i-frames; `PlayerInput.evade`, `EVADE` in `combatConfig.ts`); a bare right click does nothing, dragging
+      still turns the camera (#31)
 - [ ] Gate: Ding plays it and all 12 skills feel right; touch controls come in P6
 
 ### dstack testbed — in-game reports (in progress)

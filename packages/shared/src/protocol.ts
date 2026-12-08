@@ -140,7 +140,7 @@ export function parseInput(v: unknown): PlayerInput | null {
   const bools = ['up', 'down', 'left', 'right', 'attack', 'skill', 'dash'] as const;
   for (const k of bools) if (typeof v[k] !== 'boolean') return null;
   // Phase 6b: E, R and aim distance. Optional, so clients from before classes still parse.
-  for (const k of ['ability', 'ult'] as const)
+  for (const k of ['ability', 'ult', 'evade'] as const)
     if (v[k] !== undefined && typeof v[k] !== 'boolean') return null;
   if (v.aimDist !== undefined && (!isFiniteNum(v.aimDist) || v.aimDist < 0)) return null;
   const input: PlayerInput = {
@@ -156,6 +156,7 @@ export function parseInput(v: unknown): PlayerInput | null {
     ability: v.ability === true,
     ult: v.ult === true,
   };
+  if (v.evade === true) input.evade = true;
   if (v.aimDist !== undefined) input.aimDist = Math.min(NET.maxAimDist, v.aimDist as number);
   return input;
 }

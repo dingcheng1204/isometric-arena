@@ -30,6 +30,8 @@ export interface PlayerInput extends MoveKeys {
   skill: boolean;
   /** Space — dash. */
   dash: boolean;
+  /** Right click — hop a short way in the held WASD direction (needs a direction; missing = not held). */
+  evade?: boolean;
   /** E — the class's second skill (missing in inputs recorded before classes = not held). */
   ability?: boolean;
   /** R — ultimate, when charged. */

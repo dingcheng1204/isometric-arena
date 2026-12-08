@@ -161,6 +161,7 @@ let mouse = { x: window.innerWidth / 2, y: window.innerHeight / 3 };
 let camYaw = 0.6;
 let zoom: number = TUNING.zoom.start;
 let turnDrag: { x: number } | null = null;
+let evadePending = false;
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   const n = Number(e.key);
@@ -180,7 +181,10 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   mouse = { x: e.clientX, y: e.clientY };
   if (e.button === 0) mouseDown = true;
-  if (e.button === 2) turnDrag = { x: e.clientX };
+  if (e.button === 2) {
+    turnDrag = { x: e.clientX };
+    evadePending = true; // right click + a WASD direction = a short hop (dragging still turns the camera)
+  }
 });
 canvas.addEventListener('pointermove', (e) => {
   if (turnDrag) {
@@ -215,6 +219,8 @@ let dummyScreen: { x: number; y: number } | null = null;
 
 function buildInput(): PlayerInput {
   seq += 1;
+  const evade = evadePending;
+  evadePending = false;
   return {
     ...NO_INPUT,
     seq,
@@ -230,6 +236,7 @@ function buildInput(): PlayerInput {
     ability: keys.has('KeyE'),
     ult: keys.has('KeyR'),
     dash: keys.has('Space'),
+    evade,
   };
 }
 
