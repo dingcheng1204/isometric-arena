@@ -11,24 +11,35 @@ export interface Palette {
   inkHero: [number, number, number];
   shadeTint: [number, number, number];
   highlight: [number, number, number] | null;
-  /** Indexed by material id (see world.ts MAT, and 6 trunk, 7 leaves, 8 rock, 10–14 hero). */
+  /** Indexed by material id: ground 1–9 (world.ts MAT), props 16–22, hero 24–28. */
   mats: Record<number, [number, number, number]>;
 }
 
 const BASE_MATS: Palette['mats'] = {
+  // ground
   1: [0.45, 0.66, 0.3],
   2: [0.74, 0.69, 0.36],
   3: [0.56, 0.56, 0.62],
   4: [0.88, 0.77, 0.52],
   5: [0.35, 0.55, 0.8],
-  6: [0.52, 0.34, 0.2],
-  7: [0.32, 0.56, 0.28],
-  8: [0.52, 0.52, 0.58],
-  10: [0.82, 0.2, 0.18],
-  11: [0.62, 0.67, 0.76],
-  12: [0.93, 0.73, 0.58],
-  13: [0.42, 0.29, 0.2],
-  14: [0.88, 0.67, 0.14],
+  6: [0.8, 0.86, 0.96],
+  7: [0.72, 0.56, 0.38],
+  8: [0.3, 0.5, 0.26],
+  9: [0.56, 0.72, 0.32],
+  // props
+  16: [0.52, 0.34, 0.2],
+  17: [0.32, 0.56, 0.28],
+  18: [0.52, 0.52, 0.58],
+  19: [0.3, 0.52, 0.26],
+  20: [0.2, 0.44, 0.32],
+  21: [0.93, 0.55, 0.62],
+  22: [0.7, 0.67, 0.6],
+  // hero
+  24: [0.82, 0.2, 0.18],
+  25: [0.62, 0.67, 0.76],
+  26: [0.93, 0.73, 0.58],
+  27: [0.42, 0.29, 0.2],
+  28: [0.88, 0.67, 0.14],
 };
 
 /** Three looks to choose from (P0 asks which one to keep). */
@@ -55,8 +66,8 @@ export const PALETTES: Palette[] = [
       2: [0.66, 0.68, 0.5],
       4: [0.82, 0.78, 0.62],
       5: [0.32, 0.5, 0.78],
-      7: [0.28, 0.5, 0.42],
-      10: [0.72, 0.22, 0.3],
+      17: [0.28, 0.5, 0.42],
+      24: [0.72, 0.22, 0.3],
     },
   },
   {
@@ -71,8 +82,8 @@ export const PALETTES: Palette[] = [
       1: [0.32, 0.52, 0.22],
       2: [0.6, 0.52, 0.22],
       5: [0.22, 0.42, 0.66],
-      7: [0.2, 0.42, 0.2],
-      10: [0.7, 0.12, 0.1],
+      17: [0.2, 0.42, 0.2],
+      24: [0.7, 0.12, 0.1],
     },
   },
 ];
@@ -283,7 +294,7 @@ export class PencilRenderer {
     gl.uniform3fv(this.u(cp, 'uShadeTint'), pal.shadeTint);
     gl.uniform3fv(this.u(cp, 'uHighlight'), pal.highlight ?? [1, 1, 1]);
     gl.uniform1f(this.u(cp, 'uHighlightOn'), pal.highlight ? 1 : 0);
-    const mats = new Float32Array(16 * 3);
+    const mats = new Float32Array(32 * 3);
     for (const [id, rgb] of Object.entries(pal.mats)) mats.set(rgb, Number(id) * 3);
     gl.uniform3fv(this.u(cp, 'uMat'), mats);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

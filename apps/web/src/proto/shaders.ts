@@ -18,7 +18,7 @@ precision highp float;
 precision highp int;
 
 uniform sampler2D uHeight;   // R8, filtered: normalised height per tile centre
-uniform sampler2D uTiles;    // RGBA8, texelFetch: material, prop*64+size, offX, offY
+uniform sampler2D uTiles;    // RGBA8, texelFetch: material, prop*16+size, offX, offY
 uniform float uSize;         // tiles per side
 uniform float uHScale;       // height range in units
 uniform float uSea;          // normalised sea level
@@ -70,6 +70,15 @@ float sdEllipsoid(vec3 p, vec3 r) {
   float k1 = length(p / (r * r));
   return k0 * (k0 - 1.0) / k1;
 }
+float sdCappedCone(vec3 p, float h, float r1, float r2) {
+  vec2 q = vec2(length(p.xz), p.y);
+  vec2 k1 = vec2(r2, h);
+  vec2 k2 = vec2(r2 - r1, 2.0 * h);
+  vec2 ca = vec2(q.x - min(q.x, (q.y < 0.0) ? r1 : r2), abs(q.y) - h);
+  vec2 cb = q - k1 + k2 * clamp(dot(k1 - q, k2) / dot(k2, k2), 0.0, 1.0);
+  float sg = (cb.x < 0.0 && ca.y < 0.0) ? -1.0 : 1.0;
+  return sg * sqrt(min(dot(ca, ca), dot(cb, cb)));
+}
 float smin(float a, float b, float k) {
   float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
   return mix(b, a, h) - k * h * (1.0 - h);
@@ -85,22 +94,45 @@ vec2 props(vec3 p) {
       if (c.x < 0 || c.y < 0 || c.x >= int(uSize) || c.y >= int(uSize)) continue;
       vec4 t = texelFetch(uTiles, c, 0);
       int packed = int(t.g * 255.0 + 0.5);
-      int kind = packed / 64;
+      int kind = packed / 16;
       if (kind == 0) continue;
-      float s = 0.7 + float(packed - kind * 64) / 63.0 * 0.6;
+      float s = 0.7 + float(packed - kind * 16) / 15.0 * 0.6;
       vec2 off = (t.ba - 0.5) * 0.6;
       vec3 o = vec3(vec2(c) + 0.5 + off, 0.0).xzy;
       o.y = tileHeight(c);
       vec3 q = p - o;
-      if (kind == 1) {
+      if (kind == 1) {          // broadleaf tree
         float trunk = sdCapsule(q, vec3(0.0), vec3(0.0, 0.95 * s, 0.0), 0.07 * s);
         float crown = sdEllipsoid(q - vec3(0.0, 1.15 * s, 0.0), vec3(0.42, 0.5, 0.42) * s);
         crown = smin(crown, sdEllipsoid(q - vec3(0.06, 1.6 * s, -0.04), vec3(0.28, 0.34, 0.28) * s), 0.12 * s);
-        if (trunk < best.x) best = vec2(trunk, 6.0);
-        if (crown < best.x) best = vec2(crown, 7.0);
-      } else {
+        if (trunk < best.x) best = vec2(trunk, 16.0);
+        if (crown < best.x) best = vec2(crown, 17.0);
+      } else if (kind == 2) {   // boulder
         float r = sdEllipsoid(q - vec3(0.0, 0.08 * s, 0.0), vec3(0.42, 0.28, 0.36) * s);
-        if (r < best.x) best = vec2(r, 8.0);
+        if (r < best.x) best = vec2(r, 18.0);
+      } else if (kind == 3) {   // pine: three stacked cones on a short trunk
+        float trunk = sdCapsule(q, vec3(0.0), vec3(0.0, 0.5 * s, 0.0), 0.06 * s);
+        float c1 = sdCappedCone(q - vec3(0.0, 0.75 * s, 0.0), 0.32 * s, 0.42 * s, 0.12 * s);
+        float c2 = sdCappedCone(q - vec3(0.0, 1.15 * s, 0.0), 0.3 * s, 0.32 * s, 0.08 * s);
+        float c3 = sdCappedCone(q - vec3(0.0, 1.52 * s, 0.0), 0.26 * s, 0.22 * s, 0.0);
+        float crown = min(c1, min(c2, c3));
+        if (trunk < best.x) best = vec2(trunk, 16.0);
+        if (crown < best.x) best = vec2(crown, 20.0);
+      } else if (kind == 4) {   // bush
+        float b = sdEllipsoid(q - vec3(0.0, 0.18 * s, 0.0), vec3(0.34, 0.24, 0.32) * s);
+        b = smin(b, sdEllipsoid(q - vec3(0.15, 0.24 * s, 0.08), vec3(0.2, 0.18, 0.2) * s), 0.08);
+        if (b < best.x) best = vec2(b, 19.0);
+      } else if (kind == 5) {   // a clump of flowers
+        float f = length(q - vec3(0.0, 0.12, 0.0)) - 0.07 * s;
+        f = min(f, length(q - vec3(0.16, 0.09, 0.1)) - 0.06 * s);
+        f = min(f, length(q - vec3(-0.12, 0.1, -0.12)) - 0.065 * s);
+        if (f < best.x) best = vec2(f, 21.0);
+      } else {                  // ruin: a weathered standing stone
+        float tilt = (s - 1.0) * 0.6;
+        vec3 r = q;
+        r.xy = mat2(cos(tilt), sin(tilt), -sin(tilt), cos(tilt)) * r.xy;
+        float st = sdRoundBox(r - vec3(0.0, 0.55 * s, 0.0), vec3(0.17, 0.55 * s, 0.14), 0.04);
+        if (st < best.x) best = vec2(st, 22.0);
       }
     }
   }
@@ -120,34 +152,34 @@ vec2 hero(vec3 p) {
   float legs = min(
     sdCapsule(q, vec3(-0.11, 0.72, 0.0), vec3(-0.11, 0.08, sw), 0.075),
     sdCapsule(q, vec3(0.11, 0.72, 0.0), vec3(0.11, 0.08, -sw), 0.075));
-  if (legs < r.x) r = vec2(legs, 13.0);
+  if (legs < r.x) r = vec2(legs, 27.0);
   // tunic
   float body = sdRoundBox(q - vec3(0.0, 1.0, 0.0), vec3(0.21, 0.3, 0.13), 0.08);
   float skirt = sdRoundBox(q - vec3(0.0, 0.72, 0.0), vec3(0.23, 0.08, 0.15), 0.05);
   body = smin(body, skirt, 0.06);
-  if (body < r.x) r = vec2(body, 10.0);
+  if (body < r.x) r = vec2(body, 24.0);
   // helmet + face
   float helm = length(q - vec3(0.0, 1.45, 0.0)) - 0.17;
-  if (helm < r.x) r = vec2(helm, 11.0);
+  if (helm < r.x) r = vec2(helm, 25.0);
   float face = length(q - vec3(0.0, 1.42, 0.09)) - 0.11;
-  if (face < r.x) r = vec2(face, 12.0);
+  if (face < r.x) r = vec2(face, 26.0);
   // plume: the bright accent
   float plume = sdCapsule(q, vec3(0.0, 1.6, -0.02), vec3(0.0, 1.66, -0.2), 0.05);
-  if (plume < r.x) r = vec2(plume, 14.0);
+  if (plume < r.x) r = vec2(plume, 28.0);
   // arms: left holds the shield, right swings the sword
   float armL = sdCapsule(q, vec3(-0.3, 1.22, 0.0), vec3(-0.34, 0.9, 0.08 - sw * 0.5), 0.06);
   float a = uSwing * 2.6 - 0.5;               // sword arm: raised behind → swept forward
   vec3 hand = vec3(0.32, 1.22, 0.0) + vec3(0.06, -0.32 * cos(a), 0.32 * sin(a));
   float armR = sdCapsule(q, vec3(0.3, 1.22, 0.0), hand, 0.06);
   float arms = min(armL, armR);
-  if (arms < r.x) r = vec2(arms, 11.0);
+  if (arms < r.x) r = vec2(arms, 25.0);
   float shield = sdRoundBox(q - vec3(-0.4, 0.98, 0.12), vec3(0.03, 0.22, 0.17), 0.03);
-  if (shield < r.x) r = vec2(shield, 10.0);
+  if (shield < r.x) r = vec2(shield, 24.0);
   vec3 dir = normalize(vec3(0.0, cos(a + 0.9), sin(a + 0.9)));
   float blade = sdCapsule(q, hand + dir * 0.08, hand + dir * 0.78, 0.028);
-  if (blade < r.x) r = vec2(blade, 11.0);
+  if (blade < r.x) r = vec2(blade, 25.0);
   float hilt = sdCapsule(q, hand - dir * 0.06, hand + dir * 0.06, 0.045);
-  if (hilt < r.x) r = vec2(hilt, 14.0);
+  if (hilt < r.x) r = vec2(hilt, 28.0);
   return r;
 }
 
@@ -158,7 +190,7 @@ vec2 scene(vec3 p, out float obj) {
   float dT = (p.y - th) * 0.55;
   vec2 r = vec2(dT, -1.0);
   obj = 0.33;
-  if (p.y < th + 2.6) {
+  if (p.y < th + 2.4) {
     vec2 pr = props(p);
     if (pr.x < r.x) { r = pr; obj = 0.66; }
   }
@@ -231,6 +263,8 @@ void main() {
     float raw = texture(uHeight, p.xz / uSize).r;
     mat = raw < uSea ? 5.0 : floor(texelFetch(uTiles, c, 0).r * 255.0 + 0.5);
     n = mat == 5.0 ? vec3(0.0, 1.0, 0.0) : terrainNormal(p.xz);
+    // steep slopes show bare rock (cliffs), whatever grows above them
+    if (mat != 5.0 && mat != 4.0 && n.y < 0.7 && raw > uSea + 0.12) mat = 3.0;
   } else {
     n = sceneNormal(p, t);
   }
@@ -261,7 +295,7 @@ uniform vec3 uInkHero;
 uniform vec3 uShadeTint;
 uniform vec3 uHighlight;
 uniform float uHighlightOn;
-uniform vec3 uMat[16];
+uniform vec3 uMat[32];
 
 out vec4 fragColor;
 

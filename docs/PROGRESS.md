@@ -247,7 +247,7 @@ https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
 
 ### P0 — hand-drawn prototype (in progress)
 
-- [x] `/proto.html` (`apps/web/src/proto/`): a seeded 128×128 patch of land (pure generator, unit-tested),
+- [x] `/proto.html` (`apps/web/src/proto/`): a seeded patch of land (pure generator, unit-tested),
       raymarched with trees, rocks and an SDF knight into a G-buffer, then a full-resolution pencil
       composite: paper, hatching anchored to the world, a second deeper pencil for shade, bare paper for
       light, sepia ink contours and a bold dark one for the hero, strokes that boil 6× a second, distance
@@ -255,7 +255,11 @@ https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
 - [x] WASD camera-relative walking, Q / E or right-drag to turn, wheel zoom, click to swing; touch
       (left half walk, right half turn / tap swing); three palettes (1–3); adaptive resolution; fps readout
 - [x] e2e `proto.spec.ts` (picture not blank, palettes differ, walking, swinging)
-- [ ] Gate: Ding picks a palette and the page runs ≥ 30 fps on his phone
+- [x] Richer terrain: 160×160, ridged mountains with snow, steep slopes drawn as cliffs, rivers and lakes,
+      dirt paths, biomes (broadleaf forest, pine forest, meadow with flowers, dry scrub), bushes, rings of
+      ruined standing stones; props packed `kind*16+size`, materials ground 1–9 / props 16–22 / hero 24–28
+- [x] Palette: cream paper with warm pencils (palette 1, the default)
+- [ ] Gate: the page runs ≥ 30 fps on Ding's phone
 
 ## Later (pre-redesign notes)
 
