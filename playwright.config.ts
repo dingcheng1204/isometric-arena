@@ -12,7 +12,7 @@ const remoteBaseURL = process.env.E2E_BASE_URL?.trim() || undefined;
 const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
 // E2E_SUITE splits the tests so CI runs them side by side: `sketch` = the hand-drawn shader pages (slow on
 // software WebGL, no game server), `arena` = everything else. Unset = all of them.
-const SKETCH_SPECS = ['**/proto.spec.ts', '**/play.spec.ts'];
+const SKETCH_SPECS = ['**/proto.spec.ts', '**/play.spec.ts', '**/report.spec.ts'];
 const suite = process.env.E2E_SUITE?.trim();
 // Local runs also start a game server for e2e/multiplayer.spec.ts (its port is fixed so the spec knows it).
 export const LOCAL_GAME_SERVER_PORT = 8788;

@@ -1,0 +1,55 @@
+# Player reports → GitHub issue → dstack
+
+Players report a bug or wish for a feature from inside the game; it becomes a GitHub issue; when you add
+the `ai-fix` label, dstack's issue playbook (Claude Code in GitHub Actions) tries it and hands you a branch
+plus a one-click PR link. You open the PR and merge. Nothing merges, deploys or spends AI allowance unless a
+person with write access says so.
+
+```mermaid
+flowchart LR
+    P["Player: 回報 button<br/>/play.html"] -->|POST /api/report| F["Vercel Function<br/>api/report.ts"]
+    F -->|"checks: origin, honeypot,<br/>limits, daily cap"| I["GitHub issue<br/>player-report + bug/enhancement"]
+    I --> T{"Ding reads it"}
+    T -- "add ai-fix" --> A["ai-issue.yml<br/>dstack issue playbook"]
+    T -- "unclear / spam" --> X["comment or close"]
+    A --> B["ai/ branch + PR link<br/>+ evidence on the issue"]
+    B --> R{"Ding opens PR,<br/>CI + Vercel preview"}
+    R -- merge --> M["main → production"]
+    R -- "@claude change X" --> A
+```
+
+## Pieces
+
+| Piece            | File                              | What it does                                                                                  |
+| ---------------- | --------------------------------- | --------------------------------------------------------------------------------------------- |
+| Form             | `apps/web/src/report/dialog.ts`   | 回報 button + dialog; snapshots game state when opened; keys typed in it never reach the game |
+| Shared checks    | `apps/web/src/report/protocol.ts` | Report shape and limits, used by both the form and the function                               |
+| Intake           | `apps/web/src/report/intake.ts`   | Origin check, daily cap (counted on GitHub), builds and files the issue; breaks `@mentions`   |
+| Function         | `api/report.ts`                   | Vercel Function wiring the environment into the intake                                        |
+| AI run           | `.github/workflows/ai-issue.yml`  | dstack's workflow: `ai-fix` label or `@claude` comment → issue playbook                       |
+| Forms for people | `.github/ISSUE_TEMPLATE/`         | Bug and feature forms for issues filed on GitHub directly                                     |
+
+## Setup (once)
+
+1. **Labels**: `gh label create player-report --color fbca04` and
+   `gh label create ai-fix --color 7057ff --description "Let the AI try this"` (`bug` and `enhancement`
+   exist by default).
+2. **Report token**: GitHub → Settings → Developer settings → Fine-grained tokens → only
+   `isometric-arena`, permission **Issues: Read and write**, nothing else. Save it in the Vercel project as
+   `GITHUB_REPORT_TOKEN` (Production and Preview), then redeploy. Without it the form answers
+   "reports are not configured yet".
+3. **AI runner**: install https://github.com/apps/claude on the repo, run `claude setup-token` locally and
+   save the result as the repo secret `CLAUDE_CODE_OAUTH_TOKEN`.
+4. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
+
+## Safety
+
+- Anyone can submit (first version). The function only accepts posts from the game's own pages, drops
+  forms with the hidden honeypot filled, caps text sizes and stops at the daily limit.
+- The report token can only open issues. It cannot push code or read secrets.
+- Player text is marked as untrusted in the issue, and `@` is broken so it can't ping people or `@claude`.
+- A report never starts the AI by itself: only a person with write access adding `ai-fix` does.
+
+## Not yet
+
+Screenshots, a replay of the last seconds for combat bugs, limiting who can submit, Jira.

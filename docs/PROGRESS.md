@@ -277,6 +277,17 @@ https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
       view-relative walking and dash
 - [ ] Gate: Ding plays it and all 12 skills feel right; touch controls come in P6
 
+### dstack testbed — in-game reports (in progress)
+
+- [x] 回報 button + form on `/play.html` (bug / feature, title, description; game state attached), keys typed
+      in it never reach the game; `POST /api/report` Vercel Function files a `player-report` issue
+      (origin check, honeypot, size limits, daily cap counted on GitHub, `@mentions` broken)
+- [x] dstack `ai-issue.yml` + issue forms: `ai-fix` label → issue playbook → `ai/` branch + PR link
+- [x] Tests: `report/protocol.test.ts`, `report/intake.test.ts`, e2e `report.spec.ts`
+- [ ] Setup by Ding: report token in Vercel, Claude GitHub App + `CLAUDE_CODE_OAUTH_TOKEN`, labels
+      (`docs/PLAYER-REPORTS.md`)
+- [ ] First end-to-end run: a report from production → issue → `ai-fix` → PR
+
 ## Later (pre-redesign notes)
 
 Balance from playtesting; true side views (8 drawn directions) and skill-specific character poses can

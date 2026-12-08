@@ -1,0 +1,105 @@
+/* In-game report button + form, in the same pen-on-cream look as the training plate. */
+.report-open {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  top: max(12px, env(safe-area-inset-top));
+  z-index: 5;
+  padding: 5px 12px;
+  font:
+    13px/1.3 'Iowan Old Style',
+    Georgia,
+    'Noto Serif TC',
+    serif;
+  color: #3a2616;
+  background: rgba(250, 244, 228, 0.92);
+  border: 1.5px solid #5a3a22;
+  border-radius: 6px 9px 7px 8px;
+  cursor: pointer;
+}
+
+dialog.report {
+  width: min(440px, calc(100vw - 32px));
+  padding: 16px 18px;
+  color: #3a2616;
+  background: #faf4e4;
+  border: 1.5px solid #5a3a22;
+  border-radius: 8px 12px 9px 11px;
+  font:
+    14px/1.45 'Iowan Old Style',
+    Georgia,
+    'Noto Serif TC',
+    serif;
+}
+
+dialog.report::backdrop {
+  background: rgba(58, 38, 22, 0.25);
+}
+
+dialog.report h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+dialog.report form > label {
+  display: block;
+  margin: 8px 0;
+}
+
+dialog.report input:not([type='radio']),
+dialog.report textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 3px;
+  padding: 6px 8px;
+  font: inherit;
+  color: inherit;
+  background: #fffaf0;
+  border: 1px solid #8a6a4a;
+  border-radius: 4px;
+}
+
+dialog.report .kind {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+dialog.report .hp-field {
+  position: absolute;
+  left: -9999px;
+}
+
+dialog.report .note {
+  margin: 6px 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+dialog.report .status {
+  min-height: 1.4em;
+  margin: 4px 0;
+}
+
+dialog.report .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+dialog.report .actions button {
+  padding: 5px 14px;
+  font: inherit;
+  color: inherit;
+  background: #fffaf0;
+  border: 1.5px solid #5a3a22;
+  border-radius: 5px 8px 6px 7px;
+  cursor: pointer;
+}
+
+dialog.report .actions .send {
+  background: #3a2616;
+  color: #faf4e4;
+}
