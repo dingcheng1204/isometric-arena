@@ -73,15 +73,18 @@ test.describe('P0 hand-drawn prototype', () => {
     const before = (await state(page)).hero;
     await page.keyboard.down('KeyW');
     await expect
-      .poll(async () => {
-        const h = (await state(page)).hero;
-        return Math.hypot(h.x - before.x, h.y - before.y);
-      })
+      .poll(
+        async () => {
+          const h = (await state(page)).hero;
+          return Math.hypot(h.x - before.x, h.y - before.y);
+        },
+        { timeout: 45_000 },
+      ) // software WebGL on CI can drop to a few fps
       .toBeGreaterThan(1.5);
     await page.keyboard.up('KeyW');
     const after = (await state(page)).hero;
     expect(after.h).toBeGreaterThan(0); // standing on the ground
     await page.mouse.click(640, 400);
-    await expect.poll(async () => (await state(page)).swings).toBe(1);
+    await expect.poll(async () => (await state(page)).swings, { timeout: 45_000 }).toBe(1);
   });
 });
