@@ -238,7 +238,26 @@ Tests: 221 unit tests, 27 browser tests.
 
 Tests: 225 unit tests, 29 browser tests.
 
-## Next
+## Redesign: single-player open-world RPG, hand-drawn by shaders
+
+Decided 2026-12-08: the game becomes a Brushwild-style single-player open-world action RPG drawn in pen
+and coloured pencil entirely by shaders (WebGL2, no image files), with randomly generated monsters. No
+more 8-player PvP. Plan (phases P0–P7, what is kept and dropped, risks):
+https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
+
+### P0 — hand-drawn prototype (in progress)
+
+- [x] `/proto.html` (`apps/web/src/proto/`): a seeded 128×128 patch of land (pure generator, unit-tested),
+      raymarched with trees, rocks and an SDF knight into a G-buffer, then a full-resolution pencil
+      composite: paper, hatching anchored to the world, a second deeper pencil for shade, bare paper for
+      light, sepia ink contours and a bold dark one for the hero, strokes that boil 6× a second, distance
+      fading to blank paper
+- [x] WASD camera-relative walking, Q / E or right-drag to turn, wheel zoom, click to swing; touch
+      (left half walk, right half turn / tap swing); three palettes (1–3); adaptive resolution; fps readout
+- [x] e2e `proto.spec.ts` (picture not blank, palettes differ, walking, swinging)
+- [ ] Gate: Ding picks a palette and the page runs ≥ 30 fps on his phone
+
+## Later (pre-redesign notes)
 
 Balance from playtesting; true side views (8 drawn directions) and skill-specific character poses can
 come with feedback. Then Phase 7 — persistence & accounts.
