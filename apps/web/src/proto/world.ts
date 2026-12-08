@@ -2,7 +2,7 @@
 // always makes the same world — this is the seed of the future `world` layer. 1 unit = 1 tile.
 
 export const WORLD = {
-  size: 128,
+  size: 160,
   /** Height range in units (a tile is 1 unit wide). */
   heightScale: 7,
   /** Normalised height of the sea surface. */
@@ -11,10 +11,29 @@ export const WORLD = {
   spawnClear: 5,
 } as const;
 
-/** Ground materials (ids shared with the shader). */
-export const MAT = { grass: 1, dryGrass: 2, rock: 3, sand: 4, water: 5 } as const;
+/** Ground materials (ids shared with the shader; props use 16+, the hero 24+). */
+export const MAT = {
+  grass: 1,
+  dryGrass: 2,
+  rock: 3,
+  sand: 4,
+  water: 5,
+  snow: 6,
+  path: 7,
+  forest: 8,
+  meadow: 9,
+} as const;
 /** Things standing on a tile (ids shared with the shader). */
-export const PROP = { none: 0, tree: 1, rock: 2 } as const;
+export const PROP = { none: 0, tree: 1, rock: 2, pine: 3, bush: 4, flowers: 5, ruin: 6 } as const;
+/** Props you can't walk through, with their blocking radius (before size scaling). */
+const SOLID: Partial<Record<number, number>> = {
+  [PROP.tree]: 0.28,
+  [PROP.rock]: 0.4,
+  [PROP.pine]: 0.25,
+  [PROP.ruin]: 0.32,
+};
+/** Ruins: one site per this many tiles each way (or none), a ring of standing stones. */
+const RUINS = { cell: 26, chance: 0.6, ringRadius: 3 } as const;
 
 export interface World {
   seed: number;
@@ -83,38 +102,74 @@ export function generateWorld(seed: number, size: number = WORLD.size): World {
   for (let ty = 0; ty < size; ty++) {
     for (let tx = 0; tx < size; tx++) {
       const i = ty * size + tx;
-      // Broad hills plus detail; the edge of the patch sinks into the sea.
-      let h = fbm(tx / 28, ty / 28, seed) * 0.85 + fbm(tx / 7, ty / 7, seed + 7) * 0.15;
-      const edge = Math.min(tx, ty, size - 1 - tx, size - 1 - ty) / (size * 0.18);
-      h *= Math.min(1, 0.35 + edge);
-      // The spawn sits on a gentle rise above the sea.
       const ds = Math.hypot(tx + 0.5 - spawn.x, ty + 0.5 - spawn.y);
+
+      // Rolling hills, plus ridged mountains where a slow mask allows them.
+      let h = fbm(tx / 32, ty / 32, seed) * 0.7 + fbm(tx / 8, ty / 8, seed + 7) * 0.1;
+      const ridge = 1 - Math.abs(fbm(tx / 22, ty / 22, seed + 31) * 2 - 1);
+      const mountains = smooth(Math.max(0, Math.min(1, (fbm(tx / 70, ty / 70, seed + 77, 3) - 0.48) / 0.18)));
+      h += ridge * ridge * 0.55 * mountains;
+      // The edge of the patch sinks into the sea (the real world, P2, has no edge).
+      const edge = Math.min(tx, ty, size - 1 - tx, size - 1 - ty) / (size * 0.16);
+      h *= Math.min(1, 0.3 + edge);
+      // The spawn sits on a gentle rise above the sea.
       const keep = Math.max(0, 1 - ds / (WORLD.spawnClear * 2.5));
-      h = h * (1 - keep) + 0.48 * keep;
+      h = h * (1 - keep) + 0.46 * keep;
+
+      // Rivers: thin bands along a noise contour, carved down below the sea surface (not through peaks).
+      const rv = Math.abs(fbm(tx / 46, ty / 46, seed + 300, 4) - 0.5);
+      const river = rv < 0.016 && h < 0.66 && ds > 4;
+      const bank = rv < 0.03 && h < 0.66 && ds > 4;
+      if (river) h = Math.min(h, WORLD.seaLevel - 0.02);
+      // Paths: another contour, drawn on dry land only.
+      const pv = Math.abs(fbm(tx / 38, ty / 38, seed + 400, 3) - 0.5);
+      const path = pv < 0.011;
       height[i] = Math.max(0, Math.min(1, h));
 
-      const wet = fbm(tx / 20, ty / 20, seed + 500, 4);
+      const wet = fbm(tx / 22, ty / 22, seed + 500, 4);
+      const bloom = fbm(tx / 12, ty / 12, seed + 600, 3);
       const hh = height[i]!;
-      material[i] =
-        hh < WORLD.seaLevel
-          ? MAT.water
-          : hh < WORLD.seaLevel + 0.025
-            ? MAT.sand
-            : hh > 0.7
-              ? MAT.rock
-              : wet < 0.45
-                ? MAT.dryGrass
-                : MAT.grass;
+      let m: number;
+      if (hh < WORLD.seaLevel) m = MAT.water;
+      else if (hh < WORLD.seaLevel + 0.025 || bank) m = MAT.sand;
+      else if (hh > 0.82) m = MAT.snow;
+      else if (hh > 0.68) m = MAT.rock;
+      else if (path) m = MAT.path;
+      else if (wet > 0.6) m = MAT.forest;
+      else if (wet < 0.43) m = MAT.dryGrass;
+      else m = bloom > 0.62 ? MAT.meadow : MAT.grass;
+      material[i] = m;
 
-      // Props: forests where it is wet, a few rocks; nothing near the spawn or in water.
-      if (ds > WORLD.spawnClear && material[i] !== MAT.water && material[i] !== MAT.sand) {
-        const r = hash2(tx, ty, seed + 900);
-        const treeChance =
-          material[i] === MAT.grass ? (wet - 0.45) * 1.4 : material[i] === MAT.dryGrass ? 0.04 : 0;
-        if (r < treeChance) prop[i] = PROP.tree;
-        else if (r > (material[i] === MAT.rock ? 0.9 : 0.985)) prop[i] = PROP.rock;
+      // Props by biome.
+      const r = hash2(tx, ty, seed + 900);
+      let kind: number = PROP.none;
+      if (m === MAT.forest)
+        kind = r < 0.5 ? (hh > 0.56 ? PROP.pine : PROP.tree) : r < 0.58 ? PROP.bush : PROP.none;
+      else if (m === MAT.grass)
+        kind = r < 0.05 ? PROP.tree : r < 0.1 ? PROP.bush : r < 0.14 ? PROP.flowers : PROP.none;
+      else if (m === MAT.meadow) kind = r < 0.32 ? PROP.flowers : r < 0.35 ? PROP.bush : PROP.none;
+      else if (m === MAT.dryGrass)
+        kind = r < 0.07 ? PROP.bush : r < 0.09 ? PROP.tree : r < 0.105 ? PROP.rock : PROP.none;
+      else if (m === MAT.rock) kind = r < 0.1 ? PROP.rock : r < 0.17 && hh < 0.78 ? PROP.pine : PROP.none;
+      else if (m === MAT.snow) kind = r < 0.03 ? PROP.rock : PROP.none;
+
+      // Ruins: a ring of standing stones around a few site centres.
+      const cx = Math.floor(tx / RUINS.cell);
+      const cy = Math.floor(ty / RUINS.cell);
+      if (hash2(cx, cy, seed + 700) < RUINS.chance) {
+        const sx = (cx + 0.3 + hash2(cx, cy, seed + 701) * 0.4) * RUINS.cell;
+        const sy = (cy + 0.3 + hash2(cx, cy, seed + 702) * 0.4) * RUINS.cell;
+        const d = Math.hypot(tx + 0.5 - sx, ty + 0.5 - sy);
+        const onRing = Math.abs(d - RUINS.ringRadius) < 0.5;
+        if (onRing && m !== MAT.water && m !== MAT.snow && hash2(tx, ty, seed + 703) < 0.7) kind = PROP.ruin;
+        else if (d < RUINS.ringRadius - 0.5 && kind !== PROP.none && kind !== PROP.flowers) kind = PROP.none;
       }
-      if (prop[i] !== PROP.none) {
+
+      // Keep the spawn clear (flowers are fine), and paths, water and sand free of props.
+      if (m === MAT.water || m === MAT.sand || m === MAT.path) kind = PROP.none;
+      if (ds <= WORLD.spawnClear && kind !== PROP.flowers) kind = PROP.none;
+      prop[i] = kind;
+      if (kind !== PROP.none) {
         propOffX[i] = (hash2(tx, ty, seed + 901) - 0.5) * 0.6;
         propOffY[i] = (hash2(tx, ty, seed + 902) - 0.5) * 0.6;
         propSize[i] = 0.7 + hash2(tx, ty, seed + 903) * 0.6;
@@ -153,11 +208,11 @@ export function walkable(w: World, x: number, y: number): boolean {
   const i = index(w, x, y);
   if (i < 0) return false;
   if (w.material[i] === MAT.water) return false;
-  if (w.prop[i] !== PROP.none) {
+  const solid = SOLID[w.prop[i]!];
+  if (solid !== undefined) {
     const cx = Math.floor(x) + 0.5 + w.propOffX[i]!;
     const cy = Math.floor(y) + 0.5 + w.propOffY[i]!;
-    const r = (w.prop[i] === PROP.tree ? 0.28 : 0.4) * w.propSize[i]!;
-    if (Math.hypot(x - cx, y - cy) < r + 0.25) return false;
+    if (Math.hypot(x - cx, y - cy) < solid * w.propSize[i]! + 0.25) return false;
   }
   return true;
 }
@@ -170,9 +225,9 @@ export function worldTextures(w: World): { height: Uint8Array; tiles: Uint8Array
   for (let i = 0; i < n; i++) {
     height[i] = Math.round(w.height[i]! * 255);
     tiles[i * 4] = w.material[i]!;
-    // prop kind in the top two bits, size in the low six; empty tiles stay 0
+    // prop kind in the high four bits, size in the low four; empty tiles stay 0
     tiles[i * 4 + 1] =
-      w.prop[i] === PROP.none ? 0 : w.prop[i]! * 64 + Math.round(((w.propSize[i]! - 0.7) / 0.6) * 63);
+      w.prop[i] === PROP.none ? 0 : w.prop[i]! * 16 + Math.round(((w.propSize[i]! - 0.7) / 0.6) * 15);
     tiles[i * 4 + 2] = Math.round((w.propOffX[i]! / 0.6 + 0.5) * 255);
     tiles[i * 4 + 3] = Math.round((w.propOffY[i]! / 0.6 + 0.5) * 255);
   }
