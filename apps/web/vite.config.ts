@@ -45,6 +45,8 @@ export default defineConfig({
     // Phaser alone is ~1.2 MB minified; split it so game code changes don't bust its cache.
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
+      // proto.html: the P0 hand-drawn prototype (open-world redesign), a separate page.
+      input: { main: 'index.html', proto: 'proto.html' },
       output: {
         manualChunks: (id) => (id.includes('node_modules/phaser') ? 'phaser' : undefined),
       },

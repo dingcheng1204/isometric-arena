@@ -1,0 +1,81 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #f6eed9;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#view {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* A cream plate with a pen border, like a note pinned to the page. */
+.plate {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  max-width: 300px;
+  padding: 10px 12px;
+  background: rgba(250, 244, 228, 0.92);
+  border: 1.5px solid #5a3a22;
+  border-radius: 6px 10px 7px 9px;
+  box-shadow: 2px 3px 0 rgba(90, 58, 34, 0.25);
+  color: #3a2616;
+  font:
+    13px/1.5 'Iowan Old Style',
+    Georgia,
+    'Noto Serif TC',
+    serif;
+}
+
+.plate h1 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.plate .keys {
+  color: #6b4a30;
+  font-size: 12px;
+}
+
+.plate .row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.plate button {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1.2px solid #5a3a22;
+  border-radius: 5px 7px 6px 8px;
+  background: #fbf6e8;
+  color: #3a2616;
+  cursor: pointer;
+}
+
+.plate button[aria-pressed='true'] {
+  background: #e7c76a;
+}
+
+.plate .stats {
+  margin-top: 6px;
+  font:
+    11px ui-monospace,
+    monospace;
+  color: #6b4a30;
+}
+
+.plate.min .keys,
+.plate.min .row {
+  display: none;
+}
