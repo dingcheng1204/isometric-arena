@@ -96,6 +96,8 @@ let fps = 0;
 let paperOffset: [number, number] = [0, 0];
 let statsWanted = false;
 let lastStats: ReturnType<PencilRenderer['readStats']> | null = null;
+/** Counts stats readings, so a test can wait for a fresh one. */
+let statsSerial = 0;
 
 // ---- input
 window.addEventListener('keydown', (e) => {
@@ -255,6 +257,7 @@ function frame(): void {
   });
   if (statsWanted) {
     lastStats = renderer.readStats();
+    statsSerial += 1;
     statsWanted = false;
   }
   renderer.adapt(dt);
@@ -285,6 +288,7 @@ let lastTarget: [number, number, number] = [0, 0, 0];
     hero: { x: hero.x, y: hero.y, h: heightAt(world, hero.x, hero.y), swinging: hero.swingUntil > now() },
     swings,
     stats: lastStats,
+    statsSerial,
   }),
   requestStats: () => {
     statsWanted = true;

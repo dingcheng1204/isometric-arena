@@ -15,20 +15,18 @@ interface ProtoState {
   /** Sword swings started since the page loaded. */
   swings: number;
   stats: { mean: [number, number, number]; spread: number } | null;
+  statsSerial: number;
 }
 type Hook = { state(): ProtoState; requestStats(): void };
 
 const state = (page: Page) => page.evaluate(() => (window as unknown as { __proto: Hook }).__proto.state());
 
+/** Colour statistics of a frame drawn after this call (software WebGL in CI can take seconds a frame). */
 async function stats(page: Page): Promise<NonNullable<ProtoState['stats']>> {
+  const before = (await state(page)).statsSerial;
   await page.evaluate(() => (window as unknown as { __proto: Hook }).__proto.requestStats());
-  await expect.poll(async () => (await state(page)).stats !== null).toBe(true);
-  const s = (await state(page)).stats!;
-  await page.evaluate(() => {
-    // next request reads a fresh frame
-    (window as unknown as { __proto: Hook }).__proto.requestStats();
-  });
-  return s;
+  await expect.poll(async () => (await state(page)).statsSerial, { timeout: 45_000 }).toBeGreaterThan(before);
+  return (await state(page)).stats!;
 }
 
 test.describe('P0 hand-drawn prototype', () => {
@@ -62,11 +60,10 @@ test.describe('P0 hand-drawn prototype', () => {
 
   test('the three palettes look different', async ({ page }) => {
     await page.keyboard.press('1');
-    await page.waitForTimeout(200);
+    await expect.poll(async () => (await state(page)).palette).toBe(0);
     const cream = await stats(page);
     await page.keyboard.press('3');
     await expect.poll(async () => (await state(page)).palette).toBe(2);
-    await page.waitForTimeout(200);
     const kraft = await stats(page);
     // kraft paper is darker and browner than cream
     expect(kraft.mean[2]).toBeLessThan(cream.mean[2] - 0.05);
