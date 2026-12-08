@@ -25,6 +25,7 @@ import { CLASS_INFO } from '../game/classes/classInfo';
 import { orbitCamera, project } from '../proto/camera';
 import { PALETTES, PencilRenderer, QUALITIES, type FrameInput } from '../proto/renderer';
 import { generateWorld, heightAt } from '../proto/world';
+import { mountReport } from '../report/dialog';
 import { groundHit, pickBody, screenRay } from './aim';
 import { createWildTraining, mapFromTerrain } from './training';
 
@@ -459,6 +460,33 @@ function frame(): void {
   }
   requestAnimationFrame(frame);
 }
+
+// In-game report form (bug / feature → GitHub issue → dstack). Opening it releases held keys and the mouse.
+mountReport({
+  page: 'play',
+  onOpen: () => {
+    keys.clear();
+    mouseDown = false;
+    turnDrag = null;
+  },
+  gameState: () => {
+    const me = findFighter(world, PLAYER)!;
+    return {
+      seed,
+      quality: quality.name,
+      classId: me.classId,
+      x: Number(me.x.toFixed(2)),
+      y: Number(me.y.toFixed(2)),
+      hp: Math.round(me.hp),
+      alive: me.alive,
+      simTime: Number(world.time.toFixed(2)),
+      fps: Math.round(fps),
+      renderScale: Number(renderer.scale.toFixed(2)),
+      camYaw: Number(camYaw.toFixed(2)),
+      zoom: Number(zoom.toFixed(1)),
+    };
+  },
+});
 
 // Read-only hook for the e2e tests.
 (window as unknown as { __play: unknown }).__play = {

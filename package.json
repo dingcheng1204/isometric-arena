@@ -15,7 +15,7 @@
     "dev": "npm run dev -w @arena/web",
     "build": "npm run build -w @arena/web && npm run build -w @arena/server",
     "preview": "npm run preview -w @arena/web",
-    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e && tsc -p api",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

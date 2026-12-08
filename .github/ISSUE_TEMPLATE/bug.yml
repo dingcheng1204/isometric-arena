@@ -1,0 +1,50 @@
+name: Bug report
+description: Something is broken. Add the `ai-fix` label later if the AI should try it.
+title: '[Bug] '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write it so someone who has never seen the problem can reproduce it. The AI reads this too.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps, starting from a page URL or screen name.
+      placeholder: |
+        1. Open /play.html?seed=2026, pick the knight (2)
+        2. Walk to the cliff north of the spawn
+        3. Press Space towards the cliff
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should have happened.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead. Paste error messages as text.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots, console output or logs
+      description: Drag images here. Remove personal data and secrets first.
+  - type: input
+    id: environment
+    attributes:
+      label: Where
+      description: Production or preview URL, browser, device, account type.
+      placeholder: 'production /play.html, Chrome 131 on Android, quality=low'
+  - type: textarea
+    id: done
+    attributes:
+      label: How we know it is fixed
+      description: Optional. The check QA will run.
