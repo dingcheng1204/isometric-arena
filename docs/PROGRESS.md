@@ -261,6 +261,22 @@ https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
 - [x] Palette: cream paper with warm pencils (palette 1, the default)
 - [ ] Gate: the page runs ≥ 30 fps on Ding's phone
 
+### P1 — new skeleton (in progress)
+
+- [x] `/play.html` (`apps/web/src/play/`): single-player training on generated land. The rules are the
+      shared sim unchanged (`stepWorld` at `SIM_DT` through `createFixedStepper`); the tile map comes from
+      the terrain (`mapFromTerrain`), two dummies and a turret stand on open tiles near the spawn
+- [x] Camera-relative walking in the sim: `MoveKeys.viewYaw` (missing = the old isometric mapping, so
+      recordings and the arena are unchanged)
+- [x] 3D mouse aim: a ray through the cursor picks a body under it (`pickBody`) or the ground point it
+      meets (`groundHit`); camera is placed before aim every frame
+- [x] Renderer: training dummies, turret, projectiles, ground marks (zone telegraphs, landed blows), hit
+      flash, per-class colours on the knight model (class SDF models come in P2)
+- [x] HUD: five skill slots with cooldown hatching, HP bar, floating damage numbers; 1–4 switch class
+- [x] e2e `play.spec.ts`: all 4 classes use LMB / Q / E / R (`?training=fast`), blows land on the dummy,
+      view-relative walking and dash
+- [ ] Gate: Ding plays it and all 12 skills feel right; touch controls come in P6
+
 ## Later (pre-redesign notes)
 
 Balance from playtesting; true side views (8 drawn directions) and skill-specific character poses can

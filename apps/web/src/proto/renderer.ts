@@ -11,7 +11,7 @@ export interface Palette {
   inkHero: [number, number, number];
   shadeTint: [number, number, number];
   highlight: [number, number, number] | null;
-  /** Indexed by material id: ground 1–9 (world.ts MAT), props 16–22, hero 24–28. */
+  /** Indexed by material id: ground 1–9 (world.ts MAT), props 16–22, hero 24–28, effects 29–33. */
   mats: Record<number, [number, number, number]>;
 }
 
@@ -40,6 +40,12 @@ const BASE_MATS: Palette['mats'] = {
   26: [0.93, 0.73, 0.58],
   27: [0.42, 0.29, 0.2],
   28: [0.88, 0.67, 0.14],
+  // effects and training props
+  29: [1.0, 0.98, 0.92],
+  30: [0.9, 0.42, 0.32],
+  31: [0.3, 0.16, 0.12],
+  32: [0.86, 0.74, 0.42],
+  33: [0.98, 0.78, 0.2],
 };
 
 /** Three looks to choose from (P0 asks which one to keep). */
@@ -103,7 +109,16 @@ export interface FrameInput {
   time: number;
   paperOffset: [number, number];
   palette: Palette;
+  /** P1 extras (all optional, so the P0 page draws as before). */
+  actors?: Array<{ x: number; y: number; h: number; yaw: number; kind: 'dummy' | 'turret'; flash: boolean }>;
+  shots?: Array<{ x: number; y: number; h: number; r: number }>;
+  marks?: Array<{ x: number; y: number; r: number; kind: 'telegraph' | 'flash' }>;
+  heroFlash?: boolean;
+  /** Per-frame material colour overrides (the hero's class colours). */
+  mats?: Palette['mats'];
 }
+
+export const LIMITS = { actors: 8, shots: 16, marks: 8 } as const;
 
 export interface Quality {
   name: string;
@@ -264,6 +279,27 @@ export class PencilRenderer {
     gl.uniform1f(this.u(wp, 'uHeroYaw'), f.hero.yaw);
     gl.uniform1f(this.u(wp, 'uWalk'), f.hero.walk);
     gl.uniform1f(this.u(wp, 'uSwing'), f.hero.swing);
+    const actors = (f.actors ?? []).slice(0, LIMITS.actors);
+    const av = new Float32Array(LIMITS.actors * 4);
+    const ai = new Float32Array(LIMITS.actors * 4);
+    actors.forEach((a, i) => {
+      av.set([a.x, a.h, a.y, a.yaw], i * 4);
+      ai.set([a.kind === 'dummy' ? 1 : 2, a.flash ? 1 : 0, 0, 0], i * 4);
+    });
+    gl.uniform4fv(this.u(wp, 'uActor'), av);
+    gl.uniform4fv(this.u(wp, 'uActorInfo'), ai);
+    gl.uniform1i(this.u(wp, 'uActorCount'), actors.length);
+    const shots = (f.shots ?? []).slice(0, LIMITS.shots);
+    const sv = new Float32Array(LIMITS.shots * 4);
+    shots.forEach((p, i) => sv.set([p.x, p.h, p.y, p.r], i * 4));
+    gl.uniform4fv(this.u(wp, 'uShot'), sv);
+    gl.uniform1i(this.u(wp, 'uShotCount'), shots.length);
+    const marks = (f.marks ?? []).slice(0, LIMITS.marks);
+    const mv = new Float32Array(LIMITS.marks * 4);
+    marks.forEach((m, i) => mv.set([m.x, m.y, m.r, m.kind === 'flash' ? 1 : 0], i * 4));
+    gl.uniform4fv(this.u(wp, 'uMark'), mv);
+    gl.uniform1i(this.u(wp, 'uMarkCount'), marks.length);
+    gl.uniform1f(this.u(wp, 'uHeroFlash'), f.heroFlash ? 1 : 0);
     gl.uniform1i(this.u(wp, 'uSteps'), this.quality.steps);
     gl.uniform1i(this.u(wp, 'uShadows'), this.quality.shadows ? 1 : 0);
     const sun = [0.55, 0.62, 0.42];
@@ -294,8 +330,8 @@ export class PencilRenderer {
     gl.uniform3fv(this.u(cp, 'uShadeTint'), pal.shadeTint);
     gl.uniform3fv(this.u(cp, 'uHighlight'), pal.highlight ?? [1, 1, 1]);
     gl.uniform1f(this.u(cp, 'uHighlightOn'), pal.highlight ? 1 : 0);
-    const mats = new Float32Array(32 * 3);
-    for (const [id, rgb] of Object.entries(pal.mats)) mats.set(rgb, Number(id) * 3);
+    const mats = new Float32Array(40 * 3);
+    for (const [id, rgb] of Object.entries({ ...pal.mats, ...f.mats })) mats.set(rgb, Number(id) * 3);
     gl.uniform3fv(this.u(cp, 'uMat'), mats);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
