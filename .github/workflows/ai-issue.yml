@@ -48,12 +48,15 @@ jobs:
           fetch-depth: 50
 
       # dstack itself, so the run has its playbooks and hooks. Pin `ref` to a tag or SHA
-      # once you depend on it.
+      # once you depend on it. dstack is a private repo, which this run's GITHUB_TOKEN cannot
+      # read: DSTACK_READ_TOKEN is a fine-grained token with Contents: read on dstack only.
       - uses: actions/checkout@v4
         with:
           repository: dingcheng1204/dstack
           ref: main
           path: .dstack-plugin
+          token: ${{ secrets.DSTACK_READ_TOKEN }}
+          persist-credentials: false
       - run: mv .dstack-plugin "$RUNNER_TEMP/dstack"
 
       # npm shown; adapt like ci.yml for bun or pnpm. Needed for tests and the edit hooks.

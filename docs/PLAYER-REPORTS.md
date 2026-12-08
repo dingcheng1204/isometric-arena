@@ -40,7 +40,10 @@ flowchart LR
    "reports are not configured yet".
 3. **AI runner**: install https://github.com/apps/claude on the repo, run `claude setup-token` locally and
    save the result as the repo secret `CLAUDE_CODE_OAUTH_TOKEN`.
-4. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
+4. **dstack read token** (dstack is private): fine-grained token, only `dstack`, **Contents: Read-only**.
+   Save it as the repo secret `DSTACK_READ_TOKEN`. Without it the run fails at "checkout dstack" with
+   "repository not found".
+5. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
 
 ## Safety
 
