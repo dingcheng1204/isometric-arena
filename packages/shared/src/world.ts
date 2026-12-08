@@ -21,6 +21,7 @@ import {
 import { moveWithCollision } from './collision';
 import {
   DASH,
+  EVADE,
   DUMMY_PATROL_SPEED,
   FIGHTER,
   PROJECTILE_SUBSTEP,
@@ -76,6 +77,8 @@ export interface Fighter {
   /** E. */
   abilityReadyAt: number;
   dashReadyAt: number;
+  /** Right-click hop (missing = ready). */
+  evadeReadyAt?: number;
   /** Ultimate charge, 0..ULT.max. */
   ult: number;
   /** Skill wind-up in progress: which slot, where it was aimed. */
@@ -829,6 +832,19 @@ export function applyPlayerStep(
   }
 
   if (input.dash && !f.dash && !f.cast && t >= f.dashReadyAt) startDash(f, kit.dash, input, t, fx);
+
+  if (input.evade === true && !f.dash && !f.cast && t >= (f.evadeReadyAt ?? 0)) {
+    const dir = keysToWorldDir(input);
+    // Only with a direction held: a bare right click does nothing and costs nothing.
+    if (dir.x !== 0 || dir.y !== 0) {
+      const fromX = f.x;
+      const fromY = f.y;
+      f.evadeReadyAt = t + EVADE.cooldown;
+      f.invulnerableUntil = Math.max(f.invulnerableUntil, t + EVADE.iframes);
+      blinkToward(f, map, f.x + dir.x * EVADE.distance, f.y + dir.y * EVADE.distance);
+      fx?.event({ type: 'blink', fighterId: f.id, skill: EVADE.id, fromX, fromY, toX: f.x, toY: f.y });
+    }
+  }
 
   if (input.skill && kit.q && !f.cast && !f.dash && t >= f.skillReadyAt)
     startSkill(f, kit.q, 'q', input, t, map, fx);

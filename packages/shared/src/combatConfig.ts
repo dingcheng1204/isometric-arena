@@ -44,6 +44,16 @@ export const DASH = {
   iframes: 0.18,
 } as const;
 
+/** Right click while holding WASD: an instant short hop in that direction (stops at walls). */
+export const EVADE = {
+  /** How far the hop reaches, tiles. */
+  distance: 3,
+  cooldown: 2,
+  /** Invulnerable this long after the hop, seconds. */
+  iframes: 0.1,
+  id: 'evade',
+} as const;
+
 /**
  * Hits shove players: the target's velocity is set away from the hit (tiles/s) and their movement keys do
  * nothing for `seconds` while it bleeds off at `friction` (tiles/s²). Dummies and turrets aren't moved.
