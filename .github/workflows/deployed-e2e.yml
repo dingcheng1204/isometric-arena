@@ -35,7 +35,7 @@ jobs:
       group: deployed-e2e-${{ github.event.client_payload.url || github.event.deployment_status.environment_url || inputs.url }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25 # software-WebGL shader pages (proto, play) are slow in CI
     steps:
       - name: Deployment details
         env:
