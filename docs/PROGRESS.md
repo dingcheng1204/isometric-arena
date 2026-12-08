@@ -245,7 +245,7 @@ and coloured pencil entirely by shaders (WebGL2, no image files), with randomly 
 more 8-player PvP. Plan (phases P0–P7, what is kept and dropped, risks):
 https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
 
-### P0 — hand-drawn prototype (in progress)
+### P0 — hand-drawn prototype ✅
 
 - [x] `/proto.html` (`apps/web/src/proto/`): a seeded patch of land (pure generator, unit-tested),
       raymarched with trees, rocks and an SDF knight into a G-buffer, then a full-resolution pencil
@@ -259,7 +259,7 @@ https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
       dirt paths, biomes (broadleaf forest, pine forest, meadow with flowers, dry scrub), bushes, rings of
       ruined standing stones; props packed `kind*16+size`, materials ground 1–9 / props 16–22 / hero 24–28
 - [x] Palette: cream paper with warm pencils (palette 1, the default)
-- [ ] Gate: the page runs ≥ 30 fps on Ding's phone
+- [x] Gate: runs close to 60 fps on Ding's phone (2026-12-08, after the array-constructor fix in #27)
 
 ### P1 — new skeleton (in progress)
 
