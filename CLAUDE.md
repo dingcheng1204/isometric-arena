@@ -43,6 +43,8 @@ npm run check        # typecheck + lint + unit tests + build
 npm run test:e2e     # Playwright against the production build
                      # also starts a local game server for e2e/multiplayer.spec.ts
                      # (no Playwright browsers? PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e)
+                     # E2E_SUITE=sketch → only the shader pages (proto, play); E2E_SUITE=arena → the rest
+                     # (CI runs the two side by side)
 npm run format       # prettier
 ```
 

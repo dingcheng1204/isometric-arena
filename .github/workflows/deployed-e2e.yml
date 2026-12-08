@@ -27,15 +27,20 @@ permissions:
 
 jobs:
   e2e:
-    name: browser tests on the deployed site
+    name: browser tests on the deployed site · ${{ matrix.suite }}
+    # Two suites side by side: the shader pages are slow on CI's software WebGL (see playwright.config.ts).
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [arena, sketch]
     # deployment_status also fires for pending/failure; only test successful deployments.
     if: github.event_name != 'deployment_status' || github.event.deployment_status.state == 'success'
     # Job-level so skipped (non-success) events never cancel a running test. One run per deployment URL.
     concurrency:
-      group: deployed-e2e-${{ github.event.client_payload.url || github.event.deployment_status.environment_url || inputs.url }}
+      group: deployed-e2e-${{ matrix.suite }}-${{ github.event.client_payload.url || github.event.deployment_status.environment_url || inputs.url }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
-    timeout-minutes: 25 # software-WebGL shader pages (proto, play) are slow in CI
+    timeout-minutes: 20
     steps:
       - name: Deployment details
         env:
@@ -66,19 +71,20 @@ jobs:
       # runs this commit's server features, so the online tests test the new server (previews skip tests whose
       # server features aren't deployed yet; see requireServerFeatures in e2e/online.ts).
       - name: wait for the game server to deploy (production)
-        if: ${{ contains(env.DEPLOY_ENV, 'roduction') }}
+        if: ${{ contains(env.DEPLOY_ENV, 'roduction') && matrix.suite == 'arena' }}
         run: npx tsx e2e/waitForGameServer.ts "$GAME_SERVER_URL" 480
         env:
           GAME_SERVER_URL: ${{ vars.E2E_GAME_SERVER_URL || 'wss://isometric-arena-server-2oog.onrender.com/play' }}
       - run: npm run test:e2e
         env:
+          E2E_SUITE: ${{ matrix.suite }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           # Deployed game server for e2e/multiplayer.spec.ts (skipped when empty). See docs/DEPLOY.md.
           E2E_GAME_SERVER_URL: ${{ vars.E2E_GAME_SERVER_URL || 'wss://isometric-arena-server-2oog.onrender.com/play' }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: deployed-e2e-report
+          name: deployed-e2e-report-${{ matrix.suite }}
           path: |
             playwright-report/
             test-results/
