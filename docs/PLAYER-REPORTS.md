@@ -49,6 +49,14 @@ flowchart LR
 6. Check everything with `/dx:doctor` (dstack 0.2.0+) from the project's root.
 7. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
 
+## Independent check (dstack 0.3.2)
+
+After the AI opens a PR, the workflow's `verify` job checks it without trusting the author: it runs the
+browser tests itself, a read-only Claude reviews the diff and walks the game with screenshots, then comments
+`## AI verify` with a `VERDICT`. A plain-shell gate labels the PR **`needs-human-check`** (and says why) when
+the tests failed, the verdict is missing or asks for changes, or `apps/web` changed with no screenshot.
+Screenshots: Actions → the run → Artifacts → `ai-browser-verify`.
+
 ## The AI's browser
 
 Since dstack 0.3.0 the AI runs the e2e specs that cover its change and walks the page itself through the
