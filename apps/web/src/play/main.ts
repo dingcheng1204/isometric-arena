@@ -3,6 +3,7 @@
 // and draws the world and its events. Keys: WASD walk (relative to the view), mouse aims on the ground,
 // LMB / Q / E / R / Space are the class kit, 1–4 switch class, ← → or right-drag turn the view, wheel zooms.
 
+import { trailMarks, type BlinkTrail } from './blinkTrail';
 import './play.css';
 import {
   CLASS_IDS,
@@ -57,6 +58,8 @@ const TUNING = {
   /** Projectiles fly this high above the ground. */
   shotHeight: 0.9,
   heroEye: 0.9,
+  /** Blink / right-click hop trail: ground rings along the path. */
+  blinkTrail: { seconds: 0.35, spacing: 1, radius: 0.55 },
 } as const;
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -213,6 +216,8 @@ let walkPose = 0;
 let poseClock = 0;
 /** Skills started, by `class.slot`, plus other totals — read by the e2e tests. */
 const casts: Record<string, number> = {};
+const blinkTrails: BlinkTrail[] = [];
+let trailRingsDrawn = 0;
 const totals = { attacks: 0, slashes: 0, dashes: 0, hits: 0, zones: 0, blinks: 0 };
 /** Where the still dummy is on screen, CSS px (tests aim at it). */
 let dummyScreen: { x: number; y: number } | null = null;
@@ -271,6 +276,7 @@ function onEvent(e: CombatEvent, t: number): void {
       break;
     case 'blink':
       totals.blinks += 1;
+      blinkTrails.push({ fromX: e.fromX, fromY: e.fromY, toX: e.toX, toY: e.toY, bornAt: t });
       break;
     case 'zone':
       totals.zones += 1;
@@ -402,6 +408,16 @@ function frame(): void {
     else marks.push({ x: m.x, y: m.y, r: TUNING.hitMarkRadius, kind: 'flash' });
   }
 
+  for (let i = blinkTrails.length - 1; i >= 0; i--) {
+    const tr = blinkTrails[i]!;
+    if (t - tr.bornAt >= TUNING.blinkTrail.seconds) blinkTrails.splice(i, 1);
+    else
+      for (const m of trailMarks(tr, t, TUNING.blinkTrail)) {
+        marks.push({ ...m, kind: 'flash' });
+        trailRingsDrawn += 1;
+      }
+  }
+
   const info = CLASS_INFO[me.classId as ClassId] ?? CLASS_INFO.knight;
   renderer.render({
     camera: cam,
@@ -508,6 +524,7 @@ mountReport({
       aim,
       casts: { ...casts },
       totals: { ...totals },
+      trailRingsDrawn,
       dummyScreen,
       dummies: world.fighters
         .filter((f) => f.kind === 'dummy')
