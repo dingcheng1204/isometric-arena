@@ -1,4 +1,4 @@
-// P1 skeleton (/play.html): single-player training on generated land with the shared sim. The gate: every
+// P1 skeleton (/, was /play.html): single-player training on generated land with the shared sim. The gate: every
 // class can use LMB, Q, E and R (all 12 skills), and blows land on a training dummy.
 // `?training=fast` charges the ultimate almost at once; `?quality=test` keeps software WebGL usable.
 
@@ -30,7 +30,7 @@ test.describe('P1 training ground', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
-    await page.goto('/play.html?quality=test&seed=2026&training=fast');
+    await page.goto('/?quality=test&seed=2026&training=fast');
     await page.waitForFunction(
       () => ((window as unknown as { __play?: Hook }).__play?.state().frames ?? 0) > 3,
       null,

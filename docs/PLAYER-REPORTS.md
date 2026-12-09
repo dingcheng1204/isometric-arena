@@ -9,7 +9,7 @@ with no triage (`REPORT_AUTO_AI_FIX`, set it to `0` in Vercel to go back to manu
 
 ```mermaid
 flowchart LR
-    P["Player: 回報 button<br/>/play.html"] -->|POST /api/report| F["Vercel Function<br/>api/report.ts"]
+    P["Player: 回報 button<br/>/ (home page)"] -->|POST /api/report| F["Vercel Function<br/>api/report.ts"]
     F -->|"checks: origin, honeypot,<br/>limits, daily cap"| I["GitHub issue<br/>player-report + bug/enhancement"]
     I --> T{"first 5 today?<br/>else Ding reads it"}
     T -- "ai-fix (auto or by hand)" --> A["ai-issue.yml<br/>dstack issue playbook<br/>(conflict check, browser check, review)"]

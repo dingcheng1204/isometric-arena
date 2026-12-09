@@ -5,7 +5,6 @@ import { EVADE } from './combatConfig';
 import { SIM_DT } from './constants';
 import { NO_INPUT, type PlayerInput } from './input';
 import type { ArenaMap } from './map';
-import { parseInput } from './protocol';
 import { createWorld, findFighter, stepWorld, type CombatEvent } from './world';
 
 function openMap(blocked: Array<[number, number]> = []): ArenaMap {
@@ -63,13 +62,5 @@ describe('evade (right click)', () => {
     const s = setup(openMap([[10, 8]]));
     step(s, { up: true, evade: true });
     expect(s.me().y).toBeGreaterThan(9);
-  });
-
-  it('survives the network: parseInput keeps evade', () => {
-    const base = { seq: 1, aimAngle: 0, up: true, down: false, left: false, right: false };
-    const raw = { ...base, attack: false, skill: false, dash: false };
-    expect(parseInput({ ...raw, evade: true })?.evade).toBe(true);
-    expect(parseInput(raw)?.evade).toBeUndefined();
-    expect(parseInput({ ...raw, evade: 'yes' })).toBeNull();
   });
 });

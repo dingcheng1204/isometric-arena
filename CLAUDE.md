@@ -1,7 +1,9 @@
 # Isometric Arena — agent instructions
 
-Real-time 8-player FFA PvP browser game: isometric pixel art, WASD + mouse aim. Built phase by phase from
-`docs/blueprint/isometric_arena_prd_technical_blueprint.pdf` (summary and changed decisions in `docs/PRD.md`).
+Single-player open-world action RPG in the browser, everything drawn by WebGL2 shaders in pen and coloured
+pencil (Brushwild-style), no image files. It began as an 8-player isometric PvP game; that game, its Phaser
+client and its game server were removed in December 2026. The deterministic combat sim from it lives on in
+`packages/shared` and drives the new game.
 
 **Read first:** `docs/PROGRESS.md` (where we are), `docs/ROADMAP.md` (what each phase must deliver),
 `docs/ARCHITECTURE.md` (how the code is organised and why).
@@ -9,28 +11,27 @@ Real-time 8-player FFA PvP browser game: isometric pixel art, WASD + mouse aim. 
 ## Rules
 
 1. **Stay inside the current phase.** `docs/ROADMAP.md` lists each phase's scope and its "not yet" list. Do not
-   add multiplayer, accounts, combat, etc. before their phase. If a task needs it, say so and stop.
-2. **Gameplay runs in world coordinates** (Cartesian, 1 unit = 1 tile). Convert to iso screen pixels only
-   for rendering, via `worldToScreen` / `screenToWorld` in `packages/shared`. Never move, collide or aim in
-   screen space.
-3. **Game logic lives in `packages/shared` and is pure**: no Phaser, no DOM, no Node APIs, no `Math.random` /
-   `Date.now` (ESLint enforces all of these). All combat rules go through `stepWorld`; the client only sends
+   add accounts, cloud saves, multiplayer etc. before their phase. If a task needs it, say so and stop.
+2. **Gameplay runs in world coordinates** (Cartesian, 1 unit = 1 tile, height up). Movement is
+   camera-relative through `MoveKeys.viewYaw`. The renderer and camera (`apps/web/src/proto/camera.ts`) only
+   turn world positions into pixels; never move, collide or aim in screen space.
+3. **Game logic lives in `packages/shared` and is pure**: no DOM, no Node APIs, no `Math.random` / `Date.now`
+   (ESLint enforces all of these). All combat rules go through `stepWorld`; the page only builds
    `PlayerInput` and draws `world.events`. The world must stay JSON-safe (no Map/Set/undefined/Infinity).
-   From Phase 3 the server runs this same code.
+   World generation (`apps/web/src/proto/world.ts`) is pure and seeded too: same seed, same world.
 4. **Fixed timestep.** Simulation advances in `SIM_DT` steps through `createFixedStepper`; rendering
    interpolates. Never scale gameplay by the raw frame delta.
-5. **Depth = ground anchor.** Sort with `depthKey(anchor)` (`applyDepth` on the client). Sprites draw upward
-   from their feet / footprint centre; collision shapes are separate from sprite bounds.
-6. **Camera is moved in `update()` by `CameraController.update`, before aim is computed.** Don't switch to
-   Phaser's `startFollow` — it moves the camera in `preRender`, after `update()`, and the aim then lags one
-   frame (measured: one sim step, 0.075 tiles, while walking).
-7. **No magic numbers**: gameplay tuning in `packages/shared/src/constants.ts`, client/render tuning in
-   `apps/web/src/game/config/gameConfig.ts`.
-8. **Original art only.** Never use Ragnarok Online (or any other) copyrighted sprites, sounds or maps.
+5. **Camera before aim.** Each frame: place the camera, then cast the aim ray from the cursor
+   (`apps/web/src/play/aim.ts`), so aim never lags a frame behind the view.
+6. **Shaders must compile on phone GPUs.** No GLSL array constructors (`shaders.test.ts` forbids them); keep the
+   adaptive resolution working. Check new shader features on the slowest target you have.
+7. **No magic numbers**: gameplay tuning in `packages/shared/src/constants.ts`, `combatConfig.ts` and
+   `classConfig.ts`; client and render tuning in the page's `TUNING` objects.
+8. **Original art only.** Everything is drawn in code; never copy another game's characters, art, sounds or
+   maps.
 9. **Every behaviour change gets a test.** Pure logic → Vitest next to the file. Something only visible in
-   the browser → `e2e/*.spec.ts` via the read-only `window.__arena` hook. A bug fix starts with a failing test
-   that reproduces it — if the report has a recording (`window.__arena.recording()`), save it under
-   `packages/shared/replays/`, register it in `replays/index.ts`, and assert the bug in `src/replays.test.ts`.
+   the browser → `e2e/*.spec.ts` through the read-only `window.__play` hook (`window.__proto` on the
+   prototype). A bug fix starts with a failing test that reproduces it.
 10. **Done means `npm run check` passes** (typecheck, lint, unit tests, build), plus `npm run test:e2e` when
     the change affects the running game. Update `docs/PROGRESS.md` when a phase item is finished.
 
@@ -38,21 +39,22 @@ Real-time 8-player FFA PvP browser game: isometric pixel art, WASD + mouse aim. 
 
 ```sh
 npm install
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5173  (the game is the home page; /proto.html is the P0 prototype)
 npm run check        # typecheck + lint + unit tests + build
 npm run test:e2e     # Playwright against the production build
-                     # also starts a local game server for e2e/multiplayer.spec.ts
                      # (no Playwright browsers? PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e)
-                     # E2E_SUITE=sketch → only the shader pages (proto, play); E2E_SUITE=arena → the rest
-                     # (CI runs the two side by side)
+                     # software WebGL is slow: open pages with ?quality=test
 npm run format       # prettier
 ```
 
 ## Layout
 
-- `packages/shared/` — pure game logic + network protocol, shared by client and server (`@arena/shared`)
-- `apps/web/` — Phaser 4 client (Vite)
+- `packages/shared/` — pure deterministic combat sim: fighters, classes, skills, projectiles, movement,
+  collision, recording/replay (`@arena/shared`)
+- `apps/web/` — Vite client, no framework: `src/play/` the game (home page `/`), `src/proto/` renderer,
+  shaders, camera and world generation (also the P0 prototype page), `src/report/` in-game bug/feature
+  reports
+- `api/report.ts` — Vercel Function that files player reports as GitHub issues (`docs/PLAYER-REPORTS.md`)
 - `e2e/` — Playwright browser tests
-- `docs/` — PRD, architecture, roadmap, progress, network protocol, deploy, original blueprint PDF
-- `packages/shared/replays/` — recorded sessions replayed as tests
-- `apps/server/` — Node + `ws` authoritative game server (`npm run dev -w @arena/server`)
+- `docs/` — roadmap, progress, architecture, player reports; `docs/PRD.md` and `docs/blueprint/` describe
+  the original PvP game (history)

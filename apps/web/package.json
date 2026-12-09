@@ -10,8 +10,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
-    "@arena/shared": "*",
-    "phaser": "^4.2.1"
+    "@arena/shared": "*"
   },
   "devDependencies": {
     "vite": "^8.4.1"

@@ -13,7 +13,7 @@ export default tseslint.config(
     },
   },
   {
-    // Shared game logic must stay engine- and DOM-free so the server can run it (Phase 3).
+    // Shared game logic stays pure: no DOM, no Node, no randomness or wall clock (tests and replays run it as-is).
     files: ['packages/shared/src/**/*.ts'],
     ignores: ['packages/shared/src/**/*.test.ts'],
     rules: {
@@ -21,7 +21,6 @@ export default tseslint.config(
         'error',
         {
           patterns: [
-            { group: ['phaser', 'phaser/*'], message: 'packages/shared must not depend on Phaser.' },
             {
               group: ['node:*', 'fs', 'path'],
               message: 'packages/shared runs in the browser too: no Node APIs.',
@@ -38,7 +37,7 @@ export default tseslint.config(
         'process',
         'Buffer',
       ],
-      // Simulation must be deterministic (replays, server authority): no randomness or wall clock.
+      // Simulation must be deterministic (replays, seeded worlds): no randomness or wall clock.
       'no-restricted-properties': [
         'error',
         {

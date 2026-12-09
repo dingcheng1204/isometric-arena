@@ -22,7 +22,7 @@ import {
   type PlayerInput,
   type SkillSlot,
 } from '@arena/shared';
-import { CLASS_INFO } from '../game/classes/classInfo';
+import { CLASS_INFO } from './classInfo';
 import { orbitCamera, project } from '../proto/camera';
 import { LIMITS, PALETTES, PencilRenderer, QUALITIES, type FrameInput } from '../proto/renderer';
 import { generateWorld, heightAt } from '../proto/world';

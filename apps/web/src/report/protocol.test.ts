@@ -7,7 +7,7 @@ const good = {
   description: 'Press Space next to a cliff and the knight ends up inside it.',
   context: {
     page: 'play',
-    url: 'https://isometric-arena.vercel.app/play.html',
+    url: 'https://isometric-arena.vercel.app/',
     build: 'abc123',
     userAgent: 'UA',
     viewport: '1280x800',

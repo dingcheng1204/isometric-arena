@@ -6,8 +6,6 @@ import { KITS, SLOW, ULT, type ClassId } from './classConfig';
 import { SIM_DT, PLAYER_MOVEMENT } from './constants';
 import { NO_INPUT, type PlayerInput } from './input';
 import { createArenaMap, type ArenaMap } from './map';
-import { resetForMatch } from './match';
-import { parseInput } from './protocol';
 import {
   applyPlayerStep,
   cloneWorld,
@@ -347,14 +345,6 @@ describe('choosing a class', () => {
     expect(get(w, 'p1').deaths).toBe(1);
     expect(get(w, 'p1')).toMatchObject({ classId: 'rogue', alive: true, hp: KITS.rogue.maxHp });
   });
-
-  it('a pick made during a match takes over at the next match start', () => {
-    const map = openMap();
-    const w = createWorld([hero('mage')]);
-    setClass(w, 'p1', 'ranger', false);
-    resetForMatch(w, map);
-    expect(get(w, 'p1')).toMatchObject({ classId: 'ranger', hp: KITS.ranger.maxHp, ult: 0 });
-  });
 });
 
 describe('prediction and network', () => {
@@ -386,29 +376,5 @@ describe('prediction and network', () => {
     fullUlt(w);
     run(w, map, 0.2, { p1: input({ ability: true, ult: true, skill: true, attack: true, aimAngle: 0 }) });
     expect(cloneWorld(w)).toEqual(w);
-  });
-
-  it('parseInput accepts E, R and aim distance and rejects bad values', () => {
-    const base = {
-      seq: 1,
-      aimAngle: 0,
-      up: false,
-      down: false,
-      left: false,
-      right: false,
-      attack: false,
-      skill: false,
-      dash: false,
-    };
-    expect(parseInput({ ...base, ability: true, ult: true, aimDist: 5 })).toMatchObject({
-      ability: true,
-      ult: true,
-      aimDist: 5,
-    });
-    expect(parseInput(base)).toMatchObject({ ability: false, ult: false });
-    expect(parseInput({ ...base, aimDist: 999 })!.aimDist).toBe(20);
-    expect(parseInput({ ...base, ability: 'yes' })).toBeNull();
-    expect(parseInput({ ...base, aimDist: -1 })).toBeNull();
-    expect(parseInput({ ...base, aimDist: Number.NaN })).toBeNull();
   });
 });

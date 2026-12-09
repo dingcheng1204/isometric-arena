@@ -1,4 +1,7 @@
-# Product requirements (summary)
+# Product requirements (summary) — original PvP game
+
+> **History.** This describes the 8-player PvP game the repo started as. It was replaced by the
+> single-player open-world redesign and removed in December 2026; see `ROADMAP.md` for the current plan.
 
 Full source: [`blueprint/isometric_arena_prd_technical_blueprint.pdf`](blueprint/isometric_arena_prd_technical_blueprint.pdf)
 (v1.0, 2026-12-05). This file summarises it and records where this repo deliberately differs.
