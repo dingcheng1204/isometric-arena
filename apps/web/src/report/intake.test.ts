@@ -29,6 +29,7 @@ function deps(over: Partial<IntakeDeps> = {}) {
     token: 'tok',
     repo: 'me/game',
     dailyLimit: 30,
+    autoAiFixLimit: 0,
     fetch: fetchMock as unknown as typeof fetch,
     now: () => new Date('2026-12-08T10:00:00Z'),
     isAllowedOrigin: defaultAllowedOrigin,
@@ -99,6 +100,21 @@ describe('handleReport', () => {
   it('says reports are off when no token is configured', async () => {
     const { d } = deps({ token: undefined });
     expect((await handleReport(post(report), d)).status).toBe(503);
+  });
+
+  it('adds ai-fix to the first reports of the day only (testing stage)', async () => {
+    // the fake search says 2 reports were already filed today
+    const under = deps({ autoAiFixLimit: 3 });
+    await handleReport(post(report), under.d);
+    const sentUnder = JSON.parse(String(under.calls[1]!.init!.body));
+    expect(sentUnder.labels).toEqual(['player-report', 'enhancement', 'ai-fix']);
+    expect(sentUnder.body).toContain('added automatically');
+
+    const at = deps({ autoAiFixLimit: 2 });
+    await handleReport(post(report), at.d);
+    const sentAt = JSON.parse(String(at.calls[1]!.init!.body));
+    expect(sentAt.labels).toEqual(['player-report', 'enhancement']);
+    expect(sentAt.body).toContain('add the `ai-fix` label');
   });
 
   it('stops at the daily limit', async () => {
