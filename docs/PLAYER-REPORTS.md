@@ -1,8 +1,8 @@
 # Player reports → GitHub issue → dstack
 
 Players report a bug or wish for a feature from inside the game; it becomes a GitHub issue; when you add
-the `ai-fix` label, dstack's issue playbook (Claude Code in GitHub Actions) tries it and hands you a branch
-plus a one-click PR link. You open the PR and merge. Nothing merges, deploys or spends AI allowance unless a
+the `ai-fix` label, dstack's issue playbook (Claude Code in GitHub Actions) tries it and opens a PR.
+You check it and merge. Nothing merges, deploys or spends AI allowance unless a
 person with write access says so.
 
 ```mermaid
@@ -10,10 +10,10 @@ flowchart LR
     P["Player: 回報 button<br/>/play.html"] -->|POST /api/report| F["Vercel Function<br/>api/report.ts"]
     F -->|"checks: origin, honeypot,<br/>limits, daily cap"| I["GitHub issue<br/>player-report + bug/enhancement"]
     I --> T{"Ding reads it"}
-    T -- "add ai-fix" --> A["ai-issue.yml<br/>dstack issue playbook"]
+    T -- "add ai-fix" --> A["ai-issue.yml<br/>dstack issue playbook<br/>(conflict check, review)"]
     T -- "unclear / spam" --> X["comment or close"]
-    A --> B["ai/ branch + PR link<br/>+ evidence on the issue"]
-    B --> R{"Ding opens PR,<br/>CI + Vercel preview"}
+    A --> B["ai/ branch + PR<br/>+ evidence on the issue"]
+    B --> R{"Ding checks CI<br/>+ Vercel preview"}
     R -- merge --> M["main → production"]
     R -- "@claude change X" --> A
 ```
@@ -43,7 +43,8 @@ flowchart LR
 4. **dstack read token** (dstack is private): fine-grained token, only `dstack`, **Contents: Read-only**.
    Save it as the repo secret `DSTACK_READ_TOKEN`. Without it the run fails at "checkout dstack" with
    "repository not found".
-5. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
+5. Check everything with `/dx:doctor` (dstack 0.2.0+) from the project's root.
+6. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
 
 ## Safety
 
