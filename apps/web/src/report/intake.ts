@@ -2,12 +2,15 @@
 // `api/report.ts`; never imported by the game client (it would be dead weight, and it talks to GitHub).
 // Everything it needs from the outside (token, fetch, clock) is passed in, so the tests run it as-is.
 //
-// The issue is only filed. Nothing runs the AI automatically: someone with write access adds the `ai-fix`
-// label, which starts dstack's issue playbook (.github/workflows/ai-issue.yml). See docs/PLAYER-REPORTS.md.
+// Testing stage: the first `autoAiFixLimit` reports of each UTC day also get the `ai-fix` label, which starts
+// dstack's issue playbook (.github/workflows/ai-issue.yml) with no human triage. The labels are set by the
+// report token (a person's token, not GITHUB_TOKEN), so the `labeled` event does trigger the workflow.
+// Set the limit to 0 to go back to manual triage. See docs/PLAYER-REPORTS.md.
 
 import { validateReport, type Report } from './protocol.js';
 
 export const REPORT_LABEL = 'player-report';
+export const AI_FIX_LABEL = 'ai-fix';
 const KIND_LABEL = { bug: 'bug', feature: 'enhancement' } as const;
 const KIND_TITLE = { bug: 'Bug', feature: 'Feature' } as const;
 
@@ -18,6 +21,8 @@ export interface IntakeDeps {
   repo: string;
   /** Most player reports accepted per UTC day, counted on GitHub (survives cold starts). */
   dailyLimit: number;
+  /** The first this-many reports of a UTC day get `ai-fix` and start the AI at once; 0 = manual triage. */
+  autoAiFixLimit: number;
   fetch: typeof fetch;
   now: () => Date;
   /** Origins allowed to post (the game's own pages). */
@@ -48,7 +53,7 @@ export function neutralize(text: string): string {
   return text.replace(/@/g, '@​');
 }
 
-export function buildIssue(r: Report): { title: string; body: string; labels: string[] } {
+export function buildIssue(r: Report, autoAiFix = false): { title: string; body: string; labels: string[] } {
   const c = r.context;
   const gameRows = Object.entries(c.game).map(
     ([k, v]) => `| ${k} | \`${String(v).replace(/[`|]/g, ' ')}\` |`,
@@ -84,13 +89,19 @@ export function buildIssue(r: Report): { title: string; body: string; labels: st
       : []),
     '## Triage',
     '',
-    '- [ ] Reproducible / clear enough → add the `ai-fix` label to let dstack try it',
-    '- [ ] Otherwise: ask in a comment, or close',
+    ...(autoAiFix
+      ? [
+          '`ai-fix` was added automatically (testing stage): the AI starts on this report without human triage.',
+        ]
+      : [
+          '- [ ] Reproducible / clear enough → add the `ai-fix` label to let dstack try it',
+          '- [ ] Otherwise: ask in a comment, or close',
+        ]),
   ].join('\n');
   return {
     title: `[${KIND_TITLE[r.kind]}] ${neutralize(r.title)}`,
     body,
-    labels: [REPORT_LABEL, KIND_LABEL[r.kind]],
+    labels: [REPORT_LABEL, KIND_LABEL[r.kind], ...(autoAiFix ? [AI_FIX_LABEL] : [])],
   };
 }
 
@@ -135,9 +146,10 @@ export async function handleReport(request: Request, deps: IntakeDeps): Promise<
   if (total_count >= deps.dailyLimit)
     return json(429, { ok: false, error: 'daily report limit reached, try tomorrow' });
 
+  const autoAiFix = total_count < deps.autoAiFixLimit;
   const created = await gh(`/repos/${deps.repo}/issues`, {
     method: 'POST',
-    body: JSON.stringify(buildIssue(v.report)),
+    body: JSON.stringify(buildIssue(v.report, autoAiFix)),
   });
   if (!created.ok) return json(502, { ok: false, error: 'GitHub refused the issue' });
   const issue = (await created.json()) as { number: number };

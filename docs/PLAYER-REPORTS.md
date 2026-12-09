@@ -2,15 +2,17 @@
 
 Players report a bug or wish for a feature from inside the game; it becomes a GitHub issue; when you add
 the `ai-fix` label, dstack's issue playbook (Claude Code in GitHub Actions) tries it and opens a PR.
-You check it and merge. Nothing merges, deploys or spends AI allowance unless a
-person with write access says so.
+You check it and merge. Nothing merges or deploys unless a person with write access says so.
+
+**Testing stage:** the first 5 reports of each UTC day get `ai-fix` automatically, so the AI starts on them
+with no triage (`REPORT_AUTO_AI_FIX`, set it to `0` in Vercel to go back to manual triage).
 
 ```mermaid
 flowchart LR
     P["Player: 回報 button<br/>/play.html"] -->|POST /api/report| F["Vercel Function<br/>api/report.ts"]
     F -->|"checks: origin, honeypot,<br/>limits, daily cap"| I["GitHub issue<br/>player-report + bug/enhancement"]
-    I --> T{"Ding reads it"}
-    T -- "add ai-fix" --> A["ai-issue.yml<br/>dstack issue playbook<br/>(conflict check, review)"]
+    I --> T{"first 5 today?<br/>else Ding reads it"}
+    T -- "ai-fix (auto or by hand)" --> A["ai-issue.yml<br/>dstack issue playbook<br/>(conflict check, review)"]
     T -- "unclear / spam" --> X["comment or close"]
     A --> B["ai/ branch + PR<br/>+ evidence on the issue"]
     B --> R{"Ding checks CI<br/>+ Vercel preview"}
@@ -43,8 +45,9 @@ flowchart LR
 4. **dstack read token** (dstack is private): fine-grained token, only `dstack`, **Contents: Read-only**.
    Save it as the repo secret `DSTACK_READ_TOKEN`. Without it the run fails at "checkout dstack" with
    "repository not found".
-5. Check everything with `/dx:doctor` (dstack 0.2.0+) from the project's root.
-6. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
+5. Optional: `REPORT_AUTO_AI_FIX` (default 5; `0` = manual triage).
+6. Check everything with `/dx:doctor` (dstack 0.2.0+) from the project's root.
+7. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
 
 ## Safety
 
@@ -52,7 +55,9 @@ flowchart LR
   forms with the hidden honeypot filled, caps text sizes and stops at the daily limit.
 - The report token can only open issues. It cannot push code or read secrets.
 - Player text is marked as untrusted in the issue, and `@` is broken so it can't ping people or `@claude`.
-- A report never starts the AI by itself: only a person with write access adding `ai-fix` does.
+- Testing stage: the first `REPORT_AUTO_AI_FIX` (default 5) reports per UTC day start the AI by themselves,
+  which spends your Claude allowance on anonymous text. The playbook still treats the text as data, the run
+  has no production secrets and cannot merge. Beyond that number, a person adds `ai-fix`.
 
 ## Not yet
 
