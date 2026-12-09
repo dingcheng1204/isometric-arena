@@ -11,6 +11,8 @@ interface PlayState {
   casts: Record<string, number>;
   totals: { hits: number; attacks: number; slashes: number; dashes: number; blinks: number };
   trailRingsDrawn: number;
+  jumpLift: number;
+  jumpLiftPeak: number;
   dummyScreen: { x: number; y: number } | null;
   dummies: Array<{ hp: number; maxHp: number }>;
 }
@@ -90,6 +92,17 @@ test.describe('P1 training ground', () => {
     await expect.poll(async () => (await state(page)).totals.dashes, SLOW).toBeGreaterThan(0);
     await page.keyboard.up('Space');
     await page.keyboard.up('KeyS');
+  });
+
+  test('the ranger Space jump lifts the hero off the ground without moving it', async ({ page }) => {
+    await page.keyboard.press('Digit2');
+    await expect.poll(async () => (await state(page)).classId, SLOW).toBe('ranger');
+    const before = (await state(page)).hero;
+    await page.keyboard.down('Space');
+    await expect.poll(async () => (await state(page)).jumpLiftPeak, SLOW).toBeGreaterThan(0.5);
+    await page.keyboard.up('Space');
+    const after = (await state(page)).hero;
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(0.01);
   });
 
   test('right click + a direction hops and leaves a trail of rings along the path', async ({ page }) => {

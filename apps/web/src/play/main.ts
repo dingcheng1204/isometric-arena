@@ -28,6 +28,7 @@ import { LIMITS, PALETTES, PencilRenderer, QUALITIES, type FrameInput } from '..
 import { generateWorld, heightAt } from '../proto/world';
 import { mountReport } from '../report/dialog';
 import { groundHit, pickBody, screenRay } from './aim';
+import { dashProgress, jumpLift } from './jump';
 import { createWildTraining, mapFromTerrain } from './training';
 
 const params = new URLSearchParams(location.search);
@@ -58,6 +59,8 @@ const TUNING = {
   /** Projectiles fly this high above the ground. */
   shotHeight: 0.9,
   heroEye: 0.9,
+  /** How high the ranger's vertical jump lifts the hero at the top of the arc. */
+  jumpHeight: 1.4,
   /** Blink / right-click hop trail: ground rings along the path. */
   blinkTrail: { seconds: 0.35, spacing: 1, radius: 0.55 },
 } as const;
@@ -218,6 +221,8 @@ let poseClock = 0;
 const casts: Record<string, number> = {};
 const blinkTrails: BlinkTrail[] = [];
 let trailRingsDrawn = 0;
+let jumpLiftNow = 0;
+let jumpLiftPeak = 0;
 const totals = { attacks: 0, slashes: 0, dashes: 0, hits: 0, zones: 0, blinks: 0 };
 /** Where the still dummy is on screen, CSS px (tests aim at it). */
 let dummyScreen: { x: number; y: number } | null = null;
@@ -334,6 +339,15 @@ function frame(): void {
   const px = lerp(me.prevX, me.x, alpha);
   const py = lerp(me.prevY, me.y, alpha);
   const ph = groundH(px, py);
+  // the ranger's jump has no displacement in the sim; draw it as a lift (the camera stays on the ground)
+  const jumping = me.dash && me.dash.speed === 0 ? me.dash : null;
+  jumpLiftNow = jumping
+    ? jumpLift(
+        dashProgress(jumping.endsAt, kitOf(me).dash.duration, world.time + alpha * SIM_DT),
+        TUNING.jumpHeight,
+      )
+    : 0;
+  jumpLiftPeak = Math.max(jumpLiftPeak, jumpLiftNow);
 
   // camera first, then aim from it (so the aim never lags a frame behind the view)
   const target: [number, number, number] = [px, ph + TUNING.heroEye, py];
@@ -425,7 +439,7 @@ function frame(): void {
     hero: {
       x: px,
       y: py,
-      h: ph,
+      h: ph + jumpLiftNow,
       yaw: Math.atan2(Math.cos(me.facing), Math.sin(me.facing)),
       walk: walkPose,
       swing,
@@ -526,6 +540,8 @@ mountReport({
       casts: { ...casts },
       totals: { ...totals },
       trailRingsDrawn,
+      jumpLift: jumpLiftNow,
+      jumpLiftPeak,
       dummyScreen,
       dummies: world.fighters
         .filter((f) => f.kind === 'dummy')
