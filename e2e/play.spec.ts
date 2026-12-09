@@ -105,3 +105,24 @@ test.describe('P1 training ground', () => {
     expect(Math.hypot(h.x - before.x, h.y - before.y)).toBeGreaterThan(1);
   });
 });
+
+test('?timescale slows the game clock (for screenshots of short effects)', async ({ page }) => {
+  type Clock = { state(): { frames: number; timescale: number; time: number } };
+  const read = () => page.evaluate(() => (window as unknown as { __play: Clock }).__play.state());
+  await page.goto('/?quality=test&seed=2026&timescale=0.25');
+  await page.waitForFunction(
+    () => ((window as unknown as { __play?: Clock }).__play?.state().frames ?? 0) > 3,
+    null,
+    { timeout: 60_000 },
+  );
+  const a = await read();
+  expect(a.timescale).toBe(0.25);
+  const wallStart = Date.now();
+  await page.waitForTimeout(3000);
+  const b = await read();
+  const wall = (Date.now() - wallStart) / 1000;
+  const game = b.time - a.time;
+  expect(game).toBeGreaterThan(0);
+  // A quarter of wall time (plus slack for the fixed-step remainder); never close to real time.
+  expect(game).toBeLessThan(wall * 0.4);
+});

@@ -1,6 +1,6 @@
 name: AI issue
 
-# dstack's issue -> AI PR flow (dstack 0.4.0 reusable workflow). Label an issue `ai-fix` (in-game reports
+# dstack's issue -> AI PR flow (dstack 0.4.1 reusable workflow). Label an issue `ai-fix` (in-game reports
 # get it automatically for the first REPORT_AUTO_AI_FIX per UTC day) or comment `@claude` -> Claude Code
 # fixes it on an `ai/` branch and opens a PR; a separate read-only run verifies the PR (browser tests,
 # review, browser walk with screenshots) and labels it `needs-human-check` when something is missing.
@@ -15,13 +15,18 @@ on:
   pull_request_review_comment:
     types: [created]
 
-concurrency:
-  group: ai-issue-${{ github.event.issue.number || github.event.pull_request.number }}
-  cancel-in-progress: false
-
 jobs:
   dstack:
-    uses: dingcheng1204/dstack/.github/workflows/ai-issue.yml@v0.4.0
+    # Filter on the job so sibling label events (player-report, enhancement) never queue and can't
+    # cancel the ai-fix run (dstack 0.4.1).
+    if: |
+      (github.event_name == 'issues' && github.event.label.name == 'ai-fix') ||
+      (github.event_name != 'issues' && contains(github.event.comment.body, '@claude') &&
+       github.event.comment.user.type != 'Bot')
+    concurrency:
+      group: ai-issue-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
+    uses: dingcheng1204/dstack/.github/workflows/ai-issue.yml@v0.4.1
     secrets: inherit
     permissions:
       contents: write
