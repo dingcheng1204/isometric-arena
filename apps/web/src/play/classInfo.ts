@@ -40,7 +40,7 @@ export const CLASS_INFO: Record<ClassId, ClassInfo> = {
     q: { name: '貫穿射擊', desc: '蓄力射出貫穿所有人的強力箭' },
     e: { name: '箭雨', desc: '指定地點落下箭雨' },
     r: { name: '狂嵐連射', desc: '3 秒內三連發、射速大增' },
-    dash: { name: '後翻跳', desc: '向後翻跳拉開距離' },
+    dash: { name: '垂直跳躍', desc: '原地跳起，空中可閃避攻擊' },
     color: 0x2f9e5b,
     accent: 0xc9a86a,
   },

@@ -197,11 +197,26 @@ describe('遊俠 ranger', () => {
     expect(f).toBeGreaterThanOrEqual(n * 3 * 1.5); // 3 arrows a shot, 2.5× the rate (discrete steps)
   });
 
-  it('Space back-flip leaps away from the aim when no direction is held', () => {
+  it('Space jump goes straight up: no sideways travel, even with a direction held', () => {
     const map = openMap();
     const w = createWorld([hero('ranger')]);
-    run(w, map, 0.3, (world) => ({ p1: input({ dash: world.time < 0.05, aimAngle: 0 }) }));
-    expect(get(w, 'p1').x).toBeLessThan(10.5 - 3);
+    run(w, map, 0.4, (world) => ({ p1: input({ dash: world.time < 0.05, right: true, aimAngle: 0 }) }));
+    expect(get(w, 'p1').x).toBeCloseTo(10.5, 5);
+    expect(get(w, 'p1').y).toBeCloseTo(10.5, 5);
+  });
+
+  it('a jump timed against an arrow dodges it; standing still does not', () => {
+    const map = openMap();
+    const shot = (jump: boolean): number => {
+      const w = createWorld([hero('ranger'), { ...foe('e', 13.5, 10.5), classId: 'ranger' }]);
+      const ev = run(w, map, 0.3, (world) => ({
+        p1: input({ dash: jump && world.time < 0.05 }),
+        e: input({ attack: true, aimAngle: Math.PI }),
+      }));
+      return hitsOn(ev, 'p1').length;
+    };
+    expect(shot(false)).toBeGreaterThan(0);
+    expect(shot(true)).toBe(0);
   });
 });
 

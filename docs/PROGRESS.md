@@ -200,7 +200,7 @@ Tests: 183 unit tests, 19 browser tests.
 - [x] Four classes as data (`packages/shared/src/classConfig.ts`): basic attack (LMB), Q, E, ultimate R and
       a class dash (Space). HP / speed: 騎士 130 / 95%, 遊俠 90 / 105%, 法師 85 / 95%, 盜賊 95 / 112%
   - 騎士: 劍擊 (wide melee), 旋風斬 (spin), 盾衝 (charge that hits), 裂地斬 (6-tile line), 肩撞衝鋒
-  - 遊俠: arrows, 貫穿射擊 (piercing), 箭雨 (zone at the cursor), 狂嵐連射 (3 s triple, faster), 後翻跳
+  - 遊俠: arrows, 貫穿射擊 (piercing), 箭雨 (zone at the cursor), 狂嵐連射 (3 s triple, faster), 垂直跳躍
   - 法師: missiles, 閃現 (blink to the cursor, walls stop it), 冰環 (damage + 50% slow), 奧術隕星
     (55 damage at the cursor after 1 s), 瞬間滑行
   - 盜賊: daggers, 影步 (behind the enemy near the cursor, next hit ×2), 飛刀扇 (5 knives), 千刃 (1.5 s

@@ -151,8 +151,8 @@ export interface DashDef {
   cooldown: number;
   /** Projectiles pass through for this long from the start. */
   iframes: number;
-  /** `move`: the held direction (else the aim). `back`: the held direction (else away from the aim). */
-  dir: 'move' | 'back';
+  /** `move`: the held direction (else the aim). `none`: straight up and down, the fighter stays put. */
+  dir: 'move' | 'none';
   /** Shoulder charge: damages and shoves fighters run into. */
   hit: { damage: number; knock: number; hitRadius: number } | null;
   /** Hidden from enemies for this long after the dash (attacking or using a skill ends it). */
@@ -275,7 +275,7 @@ export const KITS: Record<FighterClass, ClassKit> = {
     },
   },
 
-  // 遊俠 — fast archer: quick arrows, a piercing shot, arrow rain, a rapid-fire ultimate, a back-flip.
+  // 遊俠 — fast archer: quick arrows, a piercing shot, arrow rain, a rapid-fire ultimate, a vertical jump.
   ranger: {
     maxHp: 90,
     speedFactor: 1.05,
@@ -331,14 +331,14 @@ export const KITS: Record<FighterClass, ClassKit> = {
       count: 3,
       spread: 20 * DEG,
     },
-    // 後翻跳
+    // 垂直跳躍: in the air, projectiles pass through; time it against an incoming shot
     dash: {
-      id: 'ranger.backflip',
-      speed: 20,
-      duration: 0.2,
+      id: 'ranger.jump',
+      speed: 0,
+      duration: 0.5,
       cooldown: 1.2,
-      iframes: 0.2,
-      dir: 'back',
+      iframes: 0.4,
+      dir: 'none',
       hit: null,
       stealthSeconds: 0,
     },

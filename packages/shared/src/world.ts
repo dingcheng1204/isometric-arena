@@ -769,10 +769,10 @@ function startDash(
   t: number,
   fx: PlayerStepEffects | null,
 ): void {
-  let dir = keysToWorldDir(input);
-  if (dir.x === 0 && dir.y === 0) {
-    const sign = d.dir === 'back' ? -1 : 1;
-    dir = { x: sign * Math.cos(input.aimAngle), y: sign * Math.sin(input.aimAngle) };
+  let dir = { x: 0, y: 0 };
+  if (d.dir === 'move') {
+    dir = keysToWorldDir(input);
+    if (dir.x === 0 && dir.y === 0) dir = { x: Math.cos(input.aimAngle), y: Math.sin(input.aimAngle) };
   }
   f.dash = { dirX: dir.x, dirY: dir.y, endsAt: t + d.duration };
   // Fields beyond the Phase 2 dash only when they matter, so `classic` worlds stay as they were.
