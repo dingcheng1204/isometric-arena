@@ -12,7 +12,7 @@ flowchart LR
     P["Player: 回報 button<br/>/play.html"] -->|POST /api/report| F["Vercel Function<br/>api/report.ts"]
     F -->|"checks: origin, honeypot,<br/>limits, daily cap"| I["GitHub issue<br/>player-report + bug/enhancement"]
     I --> T{"first 5 today?<br/>else Ding reads it"}
-    T -- "ai-fix (auto or by hand)" --> A["ai-issue.yml<br/>dstack issue playbook<br/>(conflict check, review)"]
+    T -- "ai-fix (auto or by hand)" --> A["ai-issue.yml<br/>dstack issue playbook<br/>(conflict check, browser check, review)"]
     T -- "unclear / spam" --> X["comment or close"]
     A --> B["ai/ branch + PR<br/>+ evidence on the issue"]
     B --> R{"Ding checks CI<br/>+ Vercel preview"}
@@ -48,6 +48,12 @@ flowchart LR
 5. Optional: `REPORT_AUTO_AI_FIX` (default 5; `0` = manual triage).
 6. Check everything with `/dx:doctor` (dstack 0.2.0+) from the project's root.
 7. Optional env: `REPORT_DAILY_LIMIT` (default 30 per UTC day), `GITHUB_REPORT_REPO`.
+
+## The AI's browser
+
+Since dstack 0.3.0 the AI runs the e2e specs that cover its change and walks the page itself through the
+Playwright MCP server (Chrome with software WebGL, `?quality=test`). Its screenshots are in the run's
+`ai-browser` artifact: Actions → the AI issue run → Artifacts.
 
 ## Safety
 
