@@ -28,6 +28,7 @@ import { LIMITS, PALETTES, PencilRenderer, QUALITIES, type FrameInput } from '..
 import { generateWorld, heightAt } from '../proto/world';
 import { mountReport } from '../report/dialog';
 import { groundHit, pickBody, screenRay } from './aim';
+import { RAIN, rainArrows, type RainZone } from './arrowRain';
 import { parseTimescale } from './timescale';
 import { createWildTraining, mapFromTerrain } from './training';
 
@@ -220,6 +221,9 @@ let poseClock = 0;
 /** Skills started, by `class.slot`, plus other totals — read by the e2e tests. */
 const casts: Record<string, number> = {};
 const blinkTrails: BlinkTrail[] = [];
+/** Arrow rains still falling or with arrows stuck in the ground (the sim drops a zone once it fires). */
+const rainZones: RainZone[] = [];
+const rainDrawn = { arrows: 0 };
 let trailRingsDrawn = 0;
 const totals = { attacks: 0, slashes: 0, dashes: 0, hits: 0, zones: 0, blinks: 0 };
 /** Where the still dummy is on screen, CSS px (tests aim at it). */
@@ -283,6 +287,8 @@ function onEvent(e: CombatEvent, t: number): void {
       break;
     case 'zone':
       totals.zones += 1;
+      if (e.skill === 'ranger.rain')
+        rainZones.push({ id: e.zoneId, x: e.x, y: e.y, radius: e.radius, at: e.at });
       break;
     case 'hit': {
       totals.hits += 1;
@@ -404,6 +410,18 @@ function frame(): void {
     const y = lerp(p.prevY, p.y, alpha);
     return { x, y, h: groundH(x, y) + TUNING.shotHeight, r: Math.max(0.08, p.radius) };
   });
+  for (let i = rainZones.length - 1; i >= 0; i--) {
+    const z = rainZones[i]!;
+    if (wt > z.at + RAIN.stickSeconds) {
+      rainZones.splice(i, 1);
+      continue;
+    }
+    for (const a of rainArrows(z, wt)) {
+      if (shots.length >= LIMITS.shots) break; // the shader draws at most LIMITS.shots
+      shots.push({ x: a.x, y: a.y, h: groundH(a.x, a.y) + a.h, r: a.r });
+      rainDrawn.arrows += 1;
+    }
+  }
   const marks: NonNullable<FrameInput['marks']> = [];
   for (const z of world.zones ?? []) marks.push({ x: z.x, y: z.y, r: z.radius, kind: 'telegraph' });
   for (const f of world.fighters) {
@@ -536,6 +554,7 @@ mountReport({
       casts: { ...casts },
       totals: { ...totals },
       trailRingsDrawn,
+      rainArrowsDrawn: rainDrawn.arrows,
       dummyScreen,
       dummies: world.fighters
         .filter((f) => f.kind === 'dummy')
