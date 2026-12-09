@@ -410,6 +410,7 @@ function frame(): void {
     const y = lerp(p.prevY, p.y, alpha);
     return { x, y, h: groundH(x, y) + TUNING.shotHeight, r: Math.max(0.08, p.radius) };
   });
+  const arrows: NonNullable<FrameInput['arrows']> = [];
   for (let i = rainZones.length - 1; i >= 0; i--) {
     const z = rainZones[i]!;
     if (wt > z.at + RAIN.stickSeconds) {
@@ -417,8 +418,8 @@ function frame(): void {
       continue;
     }
     for (const a of rainArrows(z, wt)) {
-      if (shots.length >= LIMITS.shots) break; // the shader draws at most LIMITS.shots
-      shots.push({ x: a.x, y: a.y, h: groundH(a.x, a.y) + a.h, r: a.r });
+      if (arrows.length >= LIMITS.arrows) break; // the shader draws at most LIMITS.arrows
+      arrows.push({ x: a.x, y: a.y, h: groundH(a.x, a.y) + a.h, r: a.r });
       rainDrawn.arrows += 1;
     }
   }
@@ -463,6 +464,7 @@ function frame(): void {
     palette: PALETTES[0]!,
     actors,
     shots,
+    arrows,
     marks,
     heroFlash: (flashUntil.get(PLAYER) ?? -1) > t,
     mats: { 24: hex(info.color), 28: hex(info.accent) },

@@ -112,13 +112,15 @@ export interface FrameInput {
   /** P1 extras (all optional, so the P0 page draws as before). */
   actors?: Array<{ x: number; y: number; h: number; yaw: number; kind: 'dummy' | 'turret'; flash: boolean }>;
   shots?: Array<{ x: number; y: number; h: number; r: number }>;
+  /** Arrow-rain arrows, point down: `h` is the tip height, `r` the scale (length is 14 r). */
+  arrows?: Array<{ x: number; y: number; h: number; r: number }>;
   marks?: Array<{ x: number; y: number; r: number; kind: 'telegraph' | 'flash' }>;
   heroFlash?: boolean;
   /** Per-frame material colour overrides (the hero's class colours). */
   mats?: Palette['mats'];
 }
 
-export const LIMITS = { actors: 8, shots: 16, marks: 8 } as const;
+export const LIMITS = { actors: 8, shots: 16, arrows: 16, marks: 8 } as const;
 
 export interface Quality {
   name: string;
@@ -294,6 +296,11 @@ export class PencilRenderer {
     shots.forEach((p, i) => sv.set([p.x, p.h, p.y, p.r], i * 4));
     gl.uniform4fv(this.u(wp, 'uShot'), sv);
     gl.uniform1i(this.u(wp, 'uShotCount'), shots.length);
+    const arrows = (f.arrows ?? []).slice(0, LIMITS.arrows);
+    const arv = new Float32Array(LIMITS.arrows * 4);
+    arrows.forEach((p, i) => arv.set([p.x, p.h, p.y, p.r], i * 4));
+    gl.uniform4fv(this.u(wp, 'uArrow'), arv);
+    gl.uniform1i(this.u(wp, 'uArrowCount'), arrows.length);
     const marks = (f.marks ?? []).slice(0, LIMITS.marks);
     const mv = new Float32Array(LIMITS.marks * 4);
     marks.forEach((m, i) => mv.set([m.x, m.y, m.r, m.kind === 'flash' ? 1 : 0], i * 4));
