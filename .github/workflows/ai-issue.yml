@@ -111,6 +111,10 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           label_trigger: ai-fix
+          # PRs opened by the AI itself (author claude[bot]) count as "untrusted" (the bot has no write
+          # access), which denies running tests on @claude follow-ups. Keep the restriction for every
+          # other PR author.
+          restrict_untrusted_prs: ${{ github.event.issue.user.login != 'claude[bot]' && github.event.pull_request.user.login != 'claude[bot]' }}
           # Long commands (browser tests) finish in the foreground instead of being backgrounded
           # and forgotten.
           settings: '{"env":{"BASH_DEFAULT_TIMEOUT_MS":"600000","BASH_MAX_TIMEOUT_MS":"1200000"}}'
@@ -224,6 +228,7 @@ jobs:
           # anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           show_full_output: ${{ github.event.repository.private }}
           settings: '{"env":{"BASH_DEFAULT_TIMEOUT_MS":"600000","BASH_MAX_TIMEOUT_MS":"1200000"}}'
+          restrict_untrusted_prs: ${{ github.event.issue.user.login != 'claude[bot]' && github.event.pull_request.user.login != 'claude[bot]' }}
           prompt: |
             Verify PR #${{ steps.pr.outputs.number }} (base ${{ steps.pr.outputs.base }}, head ${{ steps.pr.outputs.head }}) in ${{ github.repository }}.
             Read ${{ runner.temp }}/dstack/skills/ding-mode/playbooks/verify-pr.md and follow it exactly.
