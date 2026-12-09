@@ -52,8 +52,9 @@ npm run format       # prettier
 - Specs that cover a change: `npx playwright test e2e/<name>.spec.ts` (the config builds and serves the app).
 - To walk the game yourself: `npm run build && npm run preview -w @arena/web -- --port 4173` in the background,
   then open `http://localhost:4173/?quality=test` with the playwright tools. Pick a class with 1–4.
-- Software WebGL is slow (about 1 frame a second on CI): give the first frame a few seconds and take a
-  screenshot right after the action to catch short effects.
+- Software WebGL is slow (about 1 frame a second on CI): give the first frame a few seconds. For short effects
+  (hop trail, arrow rain, flashes) add `&timescale=0.1`: the sim and every effect run at a tenth of the speed,
+  so a 0.4 s effect stays on screen for 4 s. `window.__play.state().timescale` confirms it.
 - `window.__play.state()` (read-only) reports frames, hero position, class, cooldowns, marks and effect state.
 
 ## Layout

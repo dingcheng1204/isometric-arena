@@ -28,6 +28,7 @@ import { LIMITS, PALETTES, PencilRenderer, QUALITIES, type FrameInput } from '..
 import { generateWorld, heightAt } from '../proto/world';
 import { mountReport } from '../report/dialog';
 import { groundHit, pickBody, screenRay } from './aim';
+import { parseTimescale } from './timescale';
 import { createWildTraining, mapFromTerrain } from './training';
 
 const params = new URLSearchParams(location.search);
@@ -36,6 +37,8 @@ const qualityName = params.get('quality') ?? (matchMedia('(pointer: coarse)').ma
 const quality = QUALITIES[qualityName] ?? QUALITIES.high!;
 /** `?training=fast`: the ultimate charges almost at once (tests, trying every R quickly). */
 const fastTraining = params.get('training') === 'fast';
+/** `?timescale=0.1`: slow motion (sim + effects) for screenshots of short effects; see timescale.ts. */
+const timescale = parseTimescale(params.get('timescale'));
 
 const TUNING = {
   turnSpeed: 1.8,
@@ -300,13 +303,16 @@ function spawnDamage(x: number, y: number, dmg: number): void {
   el.className = 'dmg';
   el.textContent = String(Math.round(dmg));
   document.body.appendChild(el);
-  dmgs.push({ el, x, y, born: performance.now() / 1000 });
+  dmgs.push({ el, x, y, born: gameClock });
 }
 
 // ---- loop
 const stepper = createFixedStepper(SIM_DT);
-const now = () => performance.now() / 1000;
-let last = now();
+// Two clocks: wall time drives the camera keys, the fps readout and adaptive resolution; game time (wall time
+// times `timescale`) drives the sim and every effect, so slow motion slows both and nothing else.
+const wallNow = () => performance.now() / 1000;
+let lastWall = wallNow();
+let gameClock = 0;
 let frames = 0;
 let fps = 0;
 let fpsFrames = 0;
@@ -318,12 +324,15 @@ let lastTarget: [number, number, number] = [0, 0, 0];
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 function frame(): void {
-  const t = now();
-  const dt = t - last;
-  last = t;
+  const wallT = wallNow();
+  const wdt = wallT - lastWall;
+  lastWall = wallT;
+  const dt = wdt * timescale;
+  gameClock += dt;
+  const t = gameClock;
   resize();
-  if (keys.has('ArrowLeft')) camYaw += TUNING.turnSpeed * Math.min(dt, 0.05);
-  if (keys.has('ArrowRight')) camYaw -= TUNING.turnSpeed * Math.min(dt, 0.05);
+  if (keys.has('ArrowLeft')) camYaw += TUNING.turnSpeed * Math.min(wdt, 0.05);
+  if (keys.has('ArrowRight')) camYaw -= TUNING.turnSpeed * Math.min(wdt, 0.05);
 
   const alpha = stepper.advance(dt, (step) => {
     stepWorld(world, { [PLAYER]: buildInput() }, step, map);
@@ -440,7 +449,7 @@ function frame(): void {
     heroFlash: (flashUntil.get(PLAYER) ?? -1) > t,
     mats: { 24: hex(info.color), 28: hex(info.accent) },
   });
-  renderer.adapt(Math.min(dt, 0.1));
+  renderer.adapt(Math.min(wdt, 0.1));
 
   // HUD
   const kit = kitOf(me);
@@ -475,7 +484,7 @@ function frame(): void {
 
   frames += 1;
   fpsFrames += 1;
-  fpsClock += dt;
+  fpsClock += wdt;
   if (fpsClock >= 0.5) {
     fps = fpsFrames / fpsClock;
     fpsFrames = 0;
@@ -519,6 +528,7 @@ mountReport({
     return {
       frames,
       fps,
+      timescale,
       time: world.time,
       classId: me.classId,
       hero: { x: me.x, y: me.y, hp: me.hp, ult: me.ult, alive: me.alive },

@@ -55,7 +55,8 @@ After the AI opens a PR, the workflow's `verify` job checks it without trusting 
 browser tests itself, a read-only Claude reviews the diff and walks the game with screenshots, then comments
 `## AI verify` with a `VERDICT`. A plain-shell gate labels the PR **`needs-human-check`** (and says why) when
 the tests failed, the verdict is missing or asks for changes, or `apps/web` changed with no screenshot.
-Screenshots: Actions → the run → Artifacts → `ai-browser-verify`.
+Screenshots show up in the PR (`### 📸 AI screenshots`, stored on the `ai-screenshots` branch); a copy stays in
+the run's artifacts. The verifier uses `?timescale=0.1` to catch short effects.
 
 ## The AI's browser
 
