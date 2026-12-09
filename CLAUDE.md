@@ -47,6 +47,15 @@ npm run test:e2e     # Playwright against the production build
 npm run format       # prettier
 ```
 
+## For the AI's browser walk (dstack issue / verify runs)
+
+- Specs that cover a change: `npx playwright test e2e/<name>.spec.ts` (the config builds and serves the app).
+- To walk the game yourself: `npm run build && npm run preview -w @arena/web -- --port 4173` in the background,
+  then open `http://localhost:4173/?quality=test` with the playwright tools. Pick a class with 1–4.
+- Software WebGL is slow (about 1 frame a second on CI): give the first frame a few seconds and take a
+  screenshot right after the action to catch short effects.
+- `window.__play.state()` (read-only) reports frames, hero position, class, cooldowns, marks and effect state.
+
 ## Layout
 
 - `packages/shared/` — pure deterministic combat sim: fighters, classes, skills, projectiles, movement,

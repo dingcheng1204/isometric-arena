@@ -28,7 +28,7 @@ flowchart LR
 | Shared checks    | `apps/web/src/report/protocol.ts` | Report shape and limits, used by both the form and the function                               |
 | Intake           | `apps/web/src/report/intake.ts`   | Origin check, daily cap (counted on GitHub), builds and files the issue; breaks `@mentions`   |
 | Function         | `api/report.ts`                   | Vercel Function wiring the environment into the intake                                        |
-| AI run           | `.github/workflows/ai-issue.yml`  | dstack's workflow: `ai-fix` label or `@claude` comment → issue playbook                       |
+| AI run           | `.github/workflows/ai-issue.yml`  | calls dstack's reusable workflow (author + verify jobs); `ai-fix` label or `@claude` comment  |
 | Forms for people | `.github/ISSUE_TEMPLATE/`         | Bug and feature forms for issues filed on GitHub directly                                     |
 
 ## Setup (once)
