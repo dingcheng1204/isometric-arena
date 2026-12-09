@@ -24,7 +24,7 @@ import {
 } from '@arena/shared';
 import { CLASS_INFO } from '../game/classes/classInfo';
 import { orbitCamera, project } from '../proto/camera';
-import { PALETTES, PencilRenderer, QUALITIES, type FrameInput } from '../proto/renderer';
+import { LIMITS, PALETTES, PencilRenderer, QUALITIES, type FrameInput } from '../proto/renderer';
 import { generateWorld, heightAt } from '../proto/world';
 import { mountReport } from '../report/dialog';
 import { groundHit, pickBody, screenRay } from './aim';
@@ -413,6 +413,7 @@ function frame(): void {
     if (t - tr.bornAt >= TUNING.blinkTrail.seconds) blinkTrails.splice(i, 1);
     else
       for (const m of trailMarks(tr, t, TUNING.blinkTrail)) {
+        if (marks.length >= LIMITS.marks) break; // the shader draws at most LIMITS.marks; count only what is sent
         marks.push({ ...m, kind: 'flash' });
         trailRingsDrawn += 1;
       }
