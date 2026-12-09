@@ -42,14 +42,10 @@ export default defineConfig({
   plugins: [versionFile()],
   build: {
     target: 'es2022',
-    // Phaser alone is ~1.2 MB minified; split it so game code changes don't bust its cache.
-    chunkSizeWarningLimit: 2000,
     rollupOptions: {
-      // proto.html: the P0 hand-drawn prototype (open-world redesign), a separate page.
-      input: { main: 'index.html', proto: 'proto.html', play: 'play.html' },
-      output: {
-        manualChunks: (id) => (id.includes('node_modules/phaser') ? 'phaser' : undefined),
-      },
+      // index.html (/): the single-player open-world game (was /play.html; vercel.json redirects it).
+      // proto.html: the P0 hand-drawn prototype.
+      input: { main: 'index.html', proto: 'proto.html' },
     },
   },
 });

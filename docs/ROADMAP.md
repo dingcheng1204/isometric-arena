@@ -1,41 +1,37 @@
 # Roadmap
 
+Single-player open-world action RPG, drawn by shaders in pen and coloured pencil. Decided 2026-12-08; full
+plan (what is kept and dropped, risks): https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
+
 Each phase ends with its acceptance criteria met and `npm run check` + `npm run test:e2e` green. Don't start
-a phase's work early (see "not yet").
+a phase's work early (see "not yet"). Phases 1–6c built the original 8-player PvP game; it was removed in
+December 2026 (history in `PROGRESS.md` and git).
 
-Stack: GitHub (repo + CI + Issues) · Vercel (web client) · Neon (Postgres + Auth, Phase 7) · a long-running
-host for the game server (Phase 3+). Owner's skill sets from `dinxnai-skills` are noted where they apply.
+| Phase                            | Goal                                                                                                                          | Acceptance                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **P0 — Hand-drawn prototype** ✅ | WebGL2 raymarched terrain + pencil composite, no image files; seeded land; a knight that walks and swings                     | Close to 60 fps on Ding's phone; a palette chosen                 |
+| **P1 — Skeleton** (in progress)  | The shared combat sim on generated land: training ground, 3D aim, all 4 classes, HUD                                          | Ding plays it and all 12 skills feel right                        |
+| **P2 — World & heroes**          | Generated infinite world (chunks, streaming); SDF models for the 4 classes                                                    | Walk far without seams or stalls; each class readable at a glance |
+| **P3 — Random monsters**         | Monsters generated per world seed (20–40 per bestiary), elites with affixes, bot-tested balance                               | Fights vary by seed and stay winnable                             |
+| **P4 — Loot & progression**      | Drops, equipment, levels, skill upgrades                                                                                      | A run gets stronger in ways the player can feel                   |
+| **P5 — Town & quests**           | A town, NPCs, simple quests                                                                                                   | A short loop of town → quest → reward                             |
+| **P6 — Save, mobile, UI**        | Local saves (cloud later), touch controls, menus                                                                              | Close and come back on a phone without losing progress            |
+| **P7 — Cleanup**                 | Remove the PvP leftovers ✅ (Phaser client, server, pixel art, network code — Dec 2026); later, whatever the redesign retired | Nothing in the repo serves the old game                           |
 
-| Phase                                       | Goal                                                                                                                                                                                                                             | Acceptance                                                                                     | Skills                                                                       |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| **1 — Game foundation** ✅                  | Vite + TS + Phaser sandbox: iso transform + tests, test map, placeholder player, WASD 8-dir, camera follow, mouse aim, depth sorting, resize                                                                                     | Moves smoothly; aim correct after camera move, zoom and resize; depth correct around obstacles | `init-checklist` (adapted: not Next.js)                                      |
-| **1.5 — Ship pipeline** ✅                  | Vercel project linked to GitHub; preview deploy per PR; production on `main`; browser tests on every deployment (private repo on GitHub Free: CI can't be _required_, merge on green by convention)                              | Every PR has a preview URL, green CI and green deployed-site e2e                               | `ship-prerequisites` → `ship-setup` → `ship-checklist`                       |
-| **2 — Combat prototype** (single player) ✅ | Basic attack, projectiles, hit detection, HP/damage, dash, cooldowns, hit/death states, test dummies — all as pure logic in `packages/shared`                                                                                    | Can attack a dummy: hit → damage → death → reset                                               | —                                                                            |
-| **3 — Multiplayer foundation** ✅           | `apps/server` (Node + `ws`), rooms, join/leave, snapshots, client prediction + reconciliation, remote interpolation; pick & deploy server host                                                                                   | Two browsers see each other move smoothly                                                      | `ship-setup` (server part — needs a WebSocket-host section added to dinxnai) |
-| **4 — Authoritative combat** ✅             | Server-side movement, collision, damage, cooldown validation, death/respawn, basic disconnect handling                                                                                                                           | Two players fight; server decides hits; client can't set damage                                | —                                                                            |
-| **5 — Complete FFA** ✅                     | 8-player rooms, countdown, 5-min timer, K/D, ranking, results; bot clients for load tests                                                                                                                                        | 8 test players finish a match; results match server events                                     | —                                                                            |
-| **5.5 — Mobile** ✅                         | Play on phones: forced landscape (rotate prompt in portrait, fullscreen + orientation lock where supported), touch controls (virtual stick to move, aim by touch, buttons for attack / slash / dash), UI sized for small screens | A phone in landscape can join, move, aim and finish a match against desktop players            | —                                                                            |
-| **6a — Game feel** ✅                       | Speed and impact before classes: faster movement and dash, faster missiles, knockback (shared rules); hit-stop, screen shake, hit flash, sparks, trails, dash afterimages, synthesized sound with M to mute (client only)        | Moving, dashing and landing hits feel fast and punchy; tuning numbers listed for feedback      | —                                                                            |
-| **6b — Classes** ✅                         | 4 classes × Q / E / R (ultimate charged by damage) + class dash, as data in shared rules; class picker, class HUD, E / R on mobile, skill telegraphs and effects; placeholder sprites per class                                  | Each class plays differently and every skill works offline and online                          | —                                                                            |
-| **6c — Art & map** ✅                       | Original pixel art in the v2/v3 style, drawn in code: class sheets (front / back views, walk, attack, hurt, down, glow layer), ground tiles, obstacles                                                                           | All 4 classes readable at a glance; the arena looks finished                                   | —                                                                            |
-| **6 — Characters & content**                | 4 classes × 3 skills, telegraphs, real map, HUD, sound, real pixel art                                                                                                                                                           | All 4 classes playable and readable                                                            | —                                                                            |
-| **7 — Persistence & accounts**              | Neon Postgres + migrations, Neon Auth, profiles, match history, stats, leaderboard; server-only result writes                                                                                                                    | After re-login, profile/history/stats are there                                                | `db-*` → `auth-*`                                                            |
-| **8 — Production**                          | WSS, reconnect, monitoring, error tracking, load test, capacity                                                                                                                                                                  | Outside players join reliably at target concurrency                                            | `domain-*`, `launch-*`                                                       |
+Still open in the plan: monster variety scope, camera rotation, death penalty, accounts / cloud save.
 
-## Built in from Phase 1 for AI self-repair (dstack)
+## Built in for AI self-repair (dstack)
 
-The finished game is the test bed for dstack: a user files a bug, dstack's `ai-fix` flow opens a PR. Fixes
-are only trustworthy if bugs can be reproduced and verified automatically, so every phase keeps:
+The game is the test bed for dstack: a player reports a bug or wishes for a feature in the game, and
+dstack's `ai-fix` flow opens a PR (`PLAYER-REPORTS.md`). Fixes are only trustworthy if bugs reproduce and
+verify automatically, so every phase keeps:
 
-- **Pure, deterministic logic** in `packages/shared` → bugs reproduce in Vitest without a browser.
-- **Browser tests** (`e2e/`) through the read-only `window.__arena` hook, run in CI on every PR.
-- **Preview deploys per PR** (Phase 1.5) → a human can try the fix before merging.
-- **Input recording & replay** ✅ (Phase 2): `window.__arena.recording()` exports the last 15–30 s; it replays
-  exactly (browser → Node verified); files in `packages/shared/replays/` run as tests with invariant checks.
-- **In-game bug report** (Phase 5–6): button captures screenshot + state + last seconds of inputs and opens a
-  GitHub Issue labelled `ai-fix`. Jira can feed the same flow later by syncing tickets to Issues.
+- **Pure, deterministic logic** (`packages/shared`, seeded world generation) → bugs reproduce in Vitest.
+- **Browser tests** (`e2e/`) through the read-only `window.__play` hook, on every PR and every deployment.
+- **Preview deploys per PR** → a human can try the fix before merging.
+- **Input recording & replay** in the shared sim (the new page does not export recordings yet).
 
 ## Not yet (scope guard)
 
-Phase 1–2 do **not** include: networking/WebSocket server, matchmaking/rooms, login/Neon/database,
-character progression, inventory, shop. Ask before pulling any of these forward.
+No accounts, cloud saves, databases, multiplayer or payments before their phase. Ask before pulling any of
+these forward.

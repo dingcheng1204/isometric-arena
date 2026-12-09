@@ -13,7 +13,7 @@ body:
       label: Steps to reproduce
       description: Numbered steps, starting from a page URL or screen name.
       placeholder: |
-        1. Open /play.html?seed=2026, pick the knight (2)
+        1. Open /?seed=2026, pick the knight (2)
         2. Walk to the cliff north of the spawn
         3. Press Space towards the cliff
     validations:
@@ -42,7 +42,7 @@ body:
     attributes:
       label: Where
       description: Production or preview URL, browser, device, account type.
-      placeholder: 'production /play.html, Chrome 131 on Android, quality=low'
+      placeholder: 'production /, Chrome 131 on Android, quality=low'
   - type: textarea
     id: done
     attributes:

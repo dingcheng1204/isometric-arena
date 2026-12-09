@@ -20,11 +20,24 @@ test('game boots without errors', async ({ page }) => {
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
-  await page.goto('/?offline');
-  await page.waitForFunction(() => {
-    const a = (window as unknown as { __arena?: { snapshot(): unknown } }).__arena;
-    return !!a && a.snapshot() !== null;
-  });
-  await expect(page.locator('#debug-panel')).toContainText('build');
+  await page.goto('/?quality=test&seed=2026');
+  await page.waitForFunction(
+    () =>
+      ((window as unknown as { __play?: { state(): { frames: number } } }).__play?.state().frames ?? 0) > 3,
+    null,
+    { timeout: 60_000 },
+  );
   expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('the open-world game is the home page, and the old /play.html address redirects to it', async ({
+  page,
+}) => {
+  await page.goto('/?quality=test');
+  await expect(page).toHaveTitle(/訓練場/);
+  // The redirect lives in vercel.json, so only the deployed site has it (E2E_BASE_URL set).
+  test.skip(!process.env.E2E_BASE_URL, 'redirects are served by Vercel only');
+  await page.goto('/play.html?quality=test&seed=7');
+  expect(new URL(page.url()).pathname).toBe('/');
+  expect(new URL(page.url()).searchParams.get('seed')).toBe('7');
 });

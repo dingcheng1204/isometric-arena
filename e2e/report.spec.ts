@@ -1,4 +1,4 @@
-// In-game report form on /play.html: opening it stops the hero, typing in it never reaches the game, and
+// In-game report form on / (the single-player page): opening it stops the hero, typing in it never reaches the game, and
 // submitting posts the player's text plus the game state to /api/report (stubbed here; the function itself
 // is unit-tested in apps/web/src/report/intake.test.ts).
 
@@ -9,7 +9,7 @@ const state = (page: import('@playwright/test').Page) =>
   page.evaluate(() => (window as unknown as { __play: Hook }).__play.state());
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/play.html?quality=test&seed=2026');
+  await page.goto('/?quality=test&seed=2026');
   await page.waitForFunction(
     () => ((window as unknown as { __play?: Hook }).__play?.state().frames ?? 0) > 3,
     null,

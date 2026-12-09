@@ -1,5 +1,8 @@
 # Progress
 
+> Phases 1–6c below built the original PvP game, removed in December 2026 (see P7). Current work:
+> "Redesign" further down.
+
 ## Phase 1 — Game foundation ✅ (2026-12-06)
 
 Blueprint §7.3 checklist:
@@ -280,9 +283,19 @@ https://claude.ai/artifact/EBKD27Ab7jMzMAhmrxvXyr
       still turns the camera (#31)
 - [ ] Gate: Ding plays it and all 12 skills feel right; touch controls come in P6
 
+- [x] The open-world game is now the home page `/` (was `/play.html`, which redirects to `/` on Vercel)
+
+### P7 — cleanup (started early, Dec 2026)
+
+- [x] Removed the PvP game: Phaser client (`apps/web/src/game`, `net`, `ui`), the Node game server
+      (`apps/server`, Dockerfile, Render/Fly configs, load test), pixel-art tools and sheets, match and network
+      code in `packages/shared` (`protocol.ts`, `match.ts`, `depth.ts`), and its browser tests. The shared
+      combat sim stays: it drives the new game
+- [ ] Render service and the `VITE_GAME_SERVER_URL` Vercel variable (outside the repo; Ding decides)
+
 ### dstack testbed — in-game reports (in progress)
 
-- [x] 回報 button + form on `/play.html` (bug / feature, title, description; game state attached), keys typed
+- [x] 回報 button + form on the game page (bug / feature, title, description; game state attached), keys typed
       in it never reach the game; `POST /api/report` Vercel Function files a `player-report` issue
       (origin check, honeypot, size limits, daily cap counted on GitHub, `@mentions` broken)
 - [x] dstack `ai-issue.yml` + issue forms: `ai-fix` label → issue playbook → `ai/` branch + PR link
