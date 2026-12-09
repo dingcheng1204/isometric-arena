@@ -1,8 +1,8 @@
 # Player reports → GitHub issue → dstack
 
 Players report a bug or wish for a feature from inside the game; it becomes a GitHub issue; when you add
-the `ai-fix` label, dstack's issue playbook (Claude Code in GitHub Actions) tries it and opens a draft PR.
-You check it, mark it ready and merge. Nothing merges, deploys or spends AI allowance unless a
+the `ai-fix` label, dstack's issue playbook (Claude Code in GitHub Actions) tries it and opens a PR.
+You check it and merge. Nothing merges, deploys or spends AI allowance unless a
 person with write access says so.
 
 ```mermaid
@@ -12,8 +12,8 @@ flowchart LR
     I --> T{"Ding reads it"}
     T -- "add ai-fix" --> A["ai-issue.yml<br/>dstack issue playbook<br/>(conflict check, review)"]
     T -- "unclear / spam" --> X["comment or close"]
-    A --> B["ai/ branch + draft PR<br/>+ evidence on the issue"]
-    B --> R{"Ding checks CI + preview,<br/>marks ready"}
+    A --> B["ai/ branch + PR<br/>+ evidence on the issue"]
+    B --> R{"Ding checks CI<br/>+ Vercel preview"}
     R -- merge --> M["main → production"]
     R -- "@claude change X" --> A
 ```
