@@ -9,7 +9,8 @@ interface PlayState {
   classId: string;
   hero: { x: number; y: number; hp: number; ult: number; alive: boolean };
   casts: Record<string, number>;
-  totals: { hits: number; attacks: number; slashes: number; dashes: number };
+  totals: { hits: number; attacks: number; slashes: number; dashes: number; blinks: number };
+  trailRingsDrawn: number;
   dummyScreen: { x: number; y: number } | null;
   dummies: Array<{ hp: number; maxHp: number }>;
 }
@@ -89,5 +90,18 @@ test.describe('P1 training ground', () => {
     await expect.poll(async () => (await state(page)).totals.dashes, SLOW).toBeGreaterThan(0);
     await page.keyboard.up('Space');
     await page.keyboard.up('KeyS');
+  });
+
+  test('right click + a direction hops and leaves a trail of rings along the path', async ({ page }) => {
+    const before = (await state(page)).hero;
+    await page.keyboard.down('KeyS');
+    await page.mouse.move(400, 300);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.up({ button: 'right' });
+    await expect.poll(async () => (await state(page)).totals.blinks, SLOW).toBeGreaterThan(0);
+    await expect.poll(async () => (await state(page)).trailRingsDrawn, SLOW).toBeGreaterThanOrEqual(2);
+    await page.keyboard.up('KeyS');
+    const h = (await state(page)).hero;
+    expect(Math.hypot(h.x - before.x, h.y - before.y)).toBeGreaterThan(1);
   });
 });
