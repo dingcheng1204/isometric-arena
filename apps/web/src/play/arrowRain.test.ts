@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LIMITS } from '../proto/renderer';
 import { RAIN, rainArrows, type RainZone } from './arrowRain';
 
 const zone: RainZone = { id: 'z1', x: 10, y: 20, radius: 1.7, at: 5 };
@@ -19,6 +20,12 @@ describe('arrow rain visuals', () => {
       expect(a.h).toBe(RAIN.stuckHeight);
       expect(Math.hypot(a.x - zone.x, a.y - zone.y)).toBeLessThanOrEqual(zone.radius);
     }
+  });
+
+  it('drops 16 arrows per zone, which the renderer has room for', () => {
+    expect(RAIN.arrows).toBe(16);
+    expect(RAIN.arrows).toBeLessThanOrEqual(LIMITS.arrows);
+    expect(rainArrows(zone, zone.at + 0.05)).toHaveLength(16);
   });
 
   it('is deterministic', () => {

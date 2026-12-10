@@ -41,6 +41,8 @@ uniform vec4 uActorInfo[8];  // kind (1 dummy, 2 turret), hit flash 0..1, -, -
 uniform int uActorCount;
 uniform vec4 uShot[16];      // x, height, y, radius
 uniform int uShotCount;
+uniform vec4 uArrow[16];     // x, tip height, y, scale (arrow rain)
+uniform int uArrowCount;
 uniform vec4 uMark[8];       // x, y, radius, kind (0 telegraph, 1 hit flash)
 uniform int uMarkCount;
 uniform float uHeroFlash;
@@ -225,6 +227,23 @@ vec2 actor(vec3 p, int i) {
   return r;
 }
 
+// An arrow standing point-down: a barbed head at the tip, a thin shaft, fletching at the top.
+// a = (x, tip height, y, scale); the arrow is 14 scale units long.
+float arrowDist(vec3 p, vec4 a) {
+  vec3 q = p - a.xyz;
+  float s = a.w;
+  float len = s * 14.0;
+  float lat = length(q.xz);
+  // cheap lower bound so far-away pixels skip the detailed shape
+  float bound = max(lat - s * 2.5, max(-q.y, q.y - len)) ;
+  if (bound > 0.4) return bound;
+  float ty = clamp(q.y, 0.0, len);
+  float rad = s * 0.45;
+  if (ty < s * 4.0) rad = s * 0.1 + (ty / (s * 4.0)) * s * 1.9;
+  if (ty > len - s * 3.0) rad = s * 1.5;
+  return (length(vec2(lat, q.y - ty)) - rad) * 0.8;
+}
+
 // Whole scene. Returns (distance, material). The heightfield part is not a true distance, so it is
 // scaled down to keep the march from stepping through hills.
 vec2 scene(vec3 p, out float obj) {
@@ -247,6 +266,11 @@ vec2 scene(vec3 p, out float obj) {
   for (int i = 0; i < 16; i++) {
     if (i >= uShotCount) break;
     float d = length(p - uShot[i].xyz) - uShot[i].w;
+    if (d < r.x) { r = vec2(d, 31.0); obj = 1.0; }
+  }
+  for (int i = 0; i < 16; i++) {
+    if (i >= uArrowCount) break;
+    float d = arrowDist(p, uArrow[i]);
     if (d < r.x) { r = vec2(d, 31.0); obj = 1.0; }
   }
   return r;

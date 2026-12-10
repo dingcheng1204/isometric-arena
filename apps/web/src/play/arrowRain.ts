@@ -4,7 +4,7 @@
 
 export const RAIN = {
   /** Arrows drawn per zone. */
-  arrows: 7,
+  arrows: 16,
   /** Height they start falling from, world units above the ground. */
   fallHeight: 9,
   /** How long one arrow takes to fall. */
@@ -15,8 +15,8 @@ export const RAIN = {
   stickSeconds: 0.45,
   /** Height of a stuck arrow's tip above the ground. */
   stuckHeight: 0.18,
-  /** Drawn radius of an arrow. */
-  arrowRadius: 0.1,
+  /** Drawn scale of an arrow (the shader makes it 14 times this long, point down). */
+  arrowRadius: 0.07,
 } as const;
 
 export interface RainZone {
@@ -31,7 +31,7 @@ export interface RainZone {
 export interface RainArrow {
   x: number;
   y: number;
-  /** Height above the ground. */
+  /** Height of the arrow tip above the ground. */
   h: number;
   r: number;
 }
