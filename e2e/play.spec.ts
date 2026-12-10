@@ -25,6 +25,10 @@ const CLASSES = ['knight', 'ranger', 'mage', 'rogue'] as const;
 
 test.describe('P1 training ground', () => {
   const errors: string[] = [];
+  test('the controls hint mentions the right-click hop', async ({ page }) => {
+    await expect(page.locator('.plate .keys')).toContainText('右鍵 + WASD 閃避跳躍');
+  });
+
   test.beforeEach(async ({ page }) => {
     errors.length = 0;
     page.on('pageerror', (e) => errors.push(e.message));
