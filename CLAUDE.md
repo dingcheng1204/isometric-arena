@@ -32,7 +32,7 @@ client and its game server were removed in December 2026. The deterministic comb
 9. **Every behaviour change gets a test.** Pure logic → Vitest next to the file. Something only visible in
    the browser → `e2e/*.spec.ts` through the read-only `window.__play` hook (`window.__proto` on the
    prototype). A bug fix starts with a failing test that reproduces it.
-10. **Done means `npm run check` passes** (typecheck, lint, unit tests, build), plus `npm run test:e2e` when
+10. **Done means `npm run check` passes** (typecheck, lint, format check, unit tests, build; `npm run format` fixes formatting), plus `npm run test:e2e` when
     the change affects the running game. Update `docs/PROGRESS.md` when a phase item is finished.
 
 ## Commands
@@ -40,7 +40,7 @@ client and its game server were removed in December 2026. The deterministic comb
 ```sh
 npm install
 npm run dev          # http://localhost:5173  (the game is the home page; /proto.html is the P0 prototype)
-npm run check        # typecheck + lint + unit tests + build
+npm run check        # typecheck + lint + format check + unit tests + build
 npm run test:e2e     # Playwright against the production build
                      # (no Playwright browsers? PW_CHROMIUM_PATH=/path/to/chrome npm run test:e2e)
                      # software WebGL is slow: open pages with ?quality=test
