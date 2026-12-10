@@ -31,8 +31,7 @@ jobs:
     concurrency:
       group: ai-issue-${{ github.event.client_payload.key || github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
-    # Trial of dstack 0.7 (Jira) from its PR branch; switch to @v0.7.0 once it is tagged.
-    uses: dingcheng1204/dstack/.github/workflows/ai-issue.yml@feat/070
+    uses: dingcheng1204/dstack/.github/workflows/ai-issue.yml@v0.7.2
     secrets: inherit
     permissions:
       contents: write

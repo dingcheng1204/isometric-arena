@@ -22,3 +22,8 @@ hints: |
   Pick a class with keys 1-4. Software WebGL is slow (about 1 frame a second): give the first frame a
   few seconds. window.__play.state() (read-only) reports hero position, class, cooldowns and effects.
   CLAUDE.md is this repo's AGENTS.md; "For the AI's browser walk" has the details.
+  Screenshotting a short effect (arrow rain, hop trail, flashes): open
+  /?quality=test&seed=2026&training=fast&timescale=0.03, pick the class (ranger = 2; arrow rain is E), aim at a
+  dummy and cast, then poll window.__play.state() every 0.2 s (rainArrowsDrawn for arrow rain) and take the
+  screenshot the moment the value turns above 0: the arrows are mid-fall then; a second later they have landed
+  and are too small to see. Take two or three shots in a row.
