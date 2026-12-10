@@ -46,7 +46,18 @@ const BASE_MATS: Palette['mats'] = {
   31: [0.3, 0.16, 0.12],
   32: [0.86, 0.74, 0.42],
   33: [0.98, 0.78, 0.2],
+  // arrow-rain rainbow (red, orange, yellow, green, blue, purple): see ARROW_MAT_BASE
+  34: [0.9, 0.15, 0.18],
+  35: [0.98, 0.5, 0.1],
+  36: [0.98, 0.84, 0.1],
+  37: [0.25, 0.75, 0.3],
+  38: [0.2, 0.45, 0.92],
+  39: [0.62, 0.3, 0.85],
 };
+
+/** Material ids of the arrow-rain colours: arrow colour index `c` uses `ARROW_MAT_BASE + c % ARROW_COLOURS`. */
+export const ARROW_MAT_BASE = 34;
+export const ARROW_COLOURS = 6;
 
 /** Three looks to choose from (P0 asks which one to keep). */
 export const PALETTES: Palette[] = [
@@ -113,7 +124,7 @@ export interface FrameInput {
   actors?: Array<{ x: number; y: number; h: number; yaw: number; kind: 'dummy' | 'turret'; flash: boolean }>;
   shots?: Array<{ x: number; y: number; h: number; r: number }>;
   /** Arrow-rain arrows, point down: `h` is the tip height, `r` the scale (length is 14 r). */
-  arrows?: Array<{ x: number; y: number; h: number; r: number }>;
+  arrows?: Array<{ x: number; y: number; h: number; r: number; colour: number }>;
   marks?: Array<{ x: number; y: number; r: number; kind: 'telegraph' | 'flash' }>;
   heroFlash?: boolean;
   /** Per-frame material colour overrides (the hero's class colours). */
@@ -300,6 +311,9 @@ export class PencilRenderer {
     const arv = new Float32Array(LIMITS.arrows * 4);
     arrows.forEach((p, i) => arv.set([p.x, p.h, p.y, p.r], i * 4));
     gl.uniform4fv(this.u(wp, 'uArrow'), arv);
+    const arm = new Float32Array(LIMITS.arrows);
+    arrows.forEach((p, i) => (arm[i] = ARROW_MAT_BASE + (p.colour % ARROW_COLOURS)));
+    gl.uniform1fv(this.u(wp, 'uArrowMat'), arm);
     gl.uniform1i(this.u(wp, 'uArrowCount'), arrows.length);
     const marks = (f.marks ?? []).slice(0, LIMITS.marks);
     const mv = new Float32Array(LIMITS.marks * 4);
