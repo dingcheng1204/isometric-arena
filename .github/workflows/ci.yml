@@ -1,5 +1,9 @@
 name: CI
 
+# Fast checks only (typecheck, lint, format, unit tests, build). The browser tests run once per PR on
+# the Vercel preview (deployed-e2e.yml), and dstack's verify job runs them on AI PRs: running them here
+# too spent most of the Actions minutes on the same tests against the same code.
+
 on:
   push:
     branches: [main]
@@ -30,25 +34,3 @@ jobs:
       - run: npm run build
       - name: build stamps version.json with the commit
         run: test "$(node -p "require('./apps/web/dist/version.json').sha")" = "$GITHUB_SHA"
-
-  e2e:
-    name: browser tests (Playwright)
-    runs-on: ubuntu-latest
-    needs: check
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: playwright-report
-          path: |
-            playwright-report/
-            test-results/
-          retention-days: 7

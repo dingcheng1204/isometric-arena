@@ -28,7 +28,7 @@ Also done:
   `startFollow`), wheel zoom 0.5–3×, map bounds
 - Debug panel (FPS, positions, mouse world, aim angle, move dir, speed, zoom, camera cross-check),
   grid/coordinate/collision overlay toggle (G)
-- CI (GitHub Actions): typecheck, lint, format, unit tests, build, Playwright e2e
+- CI (GitHub Actions): typecheck, lint, format, unit tests, build (browser tests run on the Vercel preview since 2026-12-10)
 - `vercel.json` for the static client
 
 Tests: 41 unit tests (Vitest), 3 browser tests (Playwright).
