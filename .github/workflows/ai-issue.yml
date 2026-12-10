@@ -6,6 +6,8 @@ name: AI issue
 # review, browser walk with screenshots) and labels it `needs-human-check` when something is missing.
 # You merge. Project settings (Node version, UI paths, how to serve and walk the game): .dstack.yml.
 # Flow and setup: docs/PLAYER-REPORTS.md and dstack's docs/issue-to-pr.md.
+# Jira (project IA): label a ticket `ai-fix` -> a Jira Automation rule sends a `jira-ticket`
+# repository_dispatch -> same flow, replies on the ticket (dstack docs/jira.md; secrets JIRA_EMAIL, JIRA_API_TOKEN).
 
 on:
   issues:
@@ -14,6 +16,8 @@ on:
     types: [created]
   pull_request_review_comment:
     types: [created]
+  repository_dispatch:
+    types: [jira-ticket]
 
 jobs:
   dstack:
@@ -21,12 +25,14 @@ jobs:
     # cancel the ai-fix run (dstack 0.4.1).
     if: |
       (github.event_name == 'issues' && github.event.label.name == 'ai-fix') ||
-      (github.event_name != 'issues' && contains(github.event.comment.body, '@claude') &&
-       github.event.comment.user.type != 'Bot')
+      (github.event_name == 'repository_dispatch' && github.event.action == 'jira-ticket') ||
+      (github.event_name != 'issues' && github.event_name != 'repository_dispatch' &&
+       contains(github.event.comment.body, '@claude') && github.event.comment.user.type != 'Bot')
     concurrency:
-      group: ai-issue-${{ github.event.issue.number || github.event.pull_request.number }}
+      group: ai-issue-${{ github.event.client_payload.key || github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
-    uses: dingcheng1204/dstack/.github/workflows/ai-issue.yml@v0.5.0
+    # Trial of dstack 0.7 (Jira) from its PR branch; switch to @v0.7.0 once it is tagged.
+    uses: dingcheng1204/dstack/.github/workflows/ai-issue.yml@feat/070
     secrets: inherit
     permissions:
       contents: write
