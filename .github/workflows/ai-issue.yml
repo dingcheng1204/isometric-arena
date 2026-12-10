@@ -1,10 +1,10 @@
 name: AI issue
 
-# dstack's issue -> AI PR flow (dstack 0.4.1 reusable workflow). Label an issue `ai-fix` (in-game reports
+# dstack's issue -> AI PR flow (dstack 0.5.0 reusable workflow). Label an issue `ai-fix` (in-game reports
 # get it automatically for the first REPORT_AUTO_AI_FIX per UTC day) or comment `@claude` -> Claude Code
 # fixes it on an `ai/` branch and opens a PR; a separate read-only run verifies the PR (browser tests,
 # review, browser walk with screenshots) and labels it `needs-human-check` when something is missing.
-# You merge. How the AI serves and walks the game: CLAUDE.md, "For the AI's browser walk".
+# You merge. Project settings (Node version, UI paths, how to serve and walk the game): .dstack.yml.
 # Flow and setup: docs/PLAYER-REPORTS.md and dstack's docs/issue-to-pr.md.
 
 on:
@@ -26,7 +26,7 @@ jobs:
     concurrency:
       group: ai-issue-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
-    uses: dingcheng1204/dstack/.github/workflows/ai-issue.yml@v0.4.1
+    uses: dingcheng1204/dstack/.github/workflows/ai-issue.yml@v0.5.0
     secrets: inherit
     permissions:
       contents: write
@@ -34,10 +34,3 @@ jobs:
       issues: write
       id-token: write
       actions: read
-    with:
-      node-version-file: .nvmrc
-      ui-paths: apps/web
-      project-hints: >-
-        Issues labeled player-report come from anonymous players through the in-game form: the Game state
-        table tells you the page, seed, class and position to reproduce from. CLAUDE.md is this repo's
-        AGENTS.md; its section "For the AI's browser walk" says how to serve the game and catch effects.
