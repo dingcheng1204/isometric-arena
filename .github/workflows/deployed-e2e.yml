@@ -3,8 +3,9 @@
 #  - `repository_dispatch` type `vercel.deployment.success` (client_payload.url / .git.sha);
 #  - GitHub Deployments → `deployment_status` (needs the "deployment_status Events" toggle in Vercel).
 # GitHub only runs these for the workflow file on the default branch. `workflow_dispatch` runs it by hand.
-# Preview: proves the PR build works on the real host (protected → bypass header).
-# Production: the post-deploy health check (fails if production isn't serving the deployed commit).
+# Preview: the full browser suite, the main browser test of a PR (CI runs fast checks only).
+# Production: a smoke test only (e2e/deploy.spec.ts: serving the deployed commit, the game boots); the
+# same code already passed the full suite on its preview.
 name: Deployed site e2e
 
 on:
@@ -62,7 +63,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Browser tests (full suite on previews, smoke test on production)
+        run: |
+          shopt -s nocasematch
+          if [[ "$DEPLOY_ENV" == *production* ]]; then
+            echo "production deployment: smoke test only"
+            npx playwright test e2e/deploy.spec.ts
+          else
+            npm run test:e2e
+          fi
         env:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       - uses: actions/upload-artifact@v7
