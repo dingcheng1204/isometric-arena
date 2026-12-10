@@ -82,3 +82,19 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  # dstack 0.8: results for AI PRs (label tests-failed + comment on failure, and the Jira ticket).
+  # .dstack.yml names this workflow in e2e_workflow, so dstack's verify job no longer runs the suite itself.
+  report:
+    needs: e2e
+    if: always() && needs.e2e.result != 'skipped'
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    uses: dingcheng1204/dstack/.github/workflows/ai-test-report.yml@v0.8.0
+    with:
+      result: ${{ needs.e2e.result }}
+      sha: ${{ github.event.client_payload.git.sha || github.event.deployment.sha || inputs.sha }}
+      name: Browser tests on the Vercel preview
+    secrets: inherit

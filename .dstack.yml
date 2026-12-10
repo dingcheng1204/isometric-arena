@@ -11,6 +11,10 @@ url: http://localhost:4173/?quality=test
 # Append to the URL to slow the sim and every effect to a tenth (catch short effects in screenshots).
 slow_motion: '&timescale=0.1'
 
+# The full browser suite runs once, on the Vercel preview (deployed-e2e.yml, with its report job);
+# dstack's verify job then only reviews and walks the game (dstack 0.8).
+e2e_workflow: deployed-e2e.yml
+
 # Tickets also come from Jira (dstack 0.7, docs/jira.md).
 tracker: jira
 jira_base_url: https://ding1204.atlassian.net
