@@ -77,7 +77,7 @@ const groundH = (x: number, y: number) => heightAt(terrain, x, y);
 const plate = document.createElement('div');
 plate.className = 'plate';
 plate.innerHTML = `<h1>訓練場 P1</h1>
-<div class="keys">WASD 走 · 滑鼠瞄準 · 左鍵 / Q / E / R / 空白鍵 · 1–4 換職業<br>← → 或右鍵拖曳轉視角 · 滾輪縮放</div>
+<div class="keys">WASD 走 · 滑鼠瞄準 · 左鍵 / Q / E / R / 空白鍵 · 1–4 換職業<br>← → 或右鍵拖曳轉視角 · 滾輪縮放<br>右鍵 + WASD 閃避跳躍</div>
 <div class="row" id="classes"></div>
 <div class="row"><button id="fold">收起</button></div>
 <div class="stats" id="stats"></div>`;
