@@ -42,6 +42,7 @@ uniform int uActorCount;
 uniform vec4 uShot[16];      // x, height, y, radius
 uniform int uShotCount;
 uniform vec4 uArrow[16];     // x, tip height, y, scale (arrow rain)
+uniform float uArrowMat[16]; // material id per arrow (its colour)
 uniform int uArrowCount;
 uniform vec4 uMark[8];       // x, y, radius, kind (0 telegraph, 1 hit flash)
 uniform int uMarkCount;
@@ -271,7 +272,7 @@ vec2 scene(vec3 p, out float obj) {
   for (int i = 0; i < 16; i++) {
     if (i >= uArrowCount) break;
     float d = arrowDist(p, uArrow[i]);
-    if (d < r.x) { r = vec2(d, 31.0); obj = 1.0; }
+    if (d < r.x) { r = vec2(d, uArrowMat[i]); obj = 1.0; }
   }
   return r;
 }

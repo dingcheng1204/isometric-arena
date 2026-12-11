@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIMITS } from '../proto/renderer';
+import { ARROW_COLOURS, LIMITS } from '../proto/renderer';
 import { RAIN, rainArrows, type RainZone } from './arrowRain';
 
 const zone: RainZone = { id: 'z1', x: 10, y: 20, radius: 1.7, at: 5 };
@@ -30,5 +30,12 @@ describe('arrow rain visuals', () => {
 
   it('is deterministic', () => {
     expect(rainArrows(zone, 4.9)).toEqual(rainArrows(zone, 4.9));
+  });
+
+  it('gives neighbouring arrows different colours and uses every rainbow colour', () => {
+    const a = rainArrows(zone, zone.at + 0.05);
+    for (let i = 1; i < a.length; i++)
+      expect(a[i]!.colour % ARROW_COLOURS).not.toBe(a[i - 1]!.colour % ARROW_COLOURS);
+    expect(new Set(a.map((x) => x.colour % ARROW_COLOURS)).size).toBe(ARROW_COLOURS);
   });
 });

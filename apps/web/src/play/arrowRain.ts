@@ -34,6 +34,8 @@ export interface RainArrow {
   /** Height of the arrow tip above the ground. */
   h: number;
   r: number;
+  /** Colour index (the renderer wraps it over its rainbow); neighbouring arrows differ. */
+  colour: number;
 }
 
 /** Stable pseudo-random number in [0, 1) from a string and an index. */
@@ -58,7 +60,13 @@ export function rainArrows(z: RainZone, now: number, tuning = RAIN): RainArrow[]
     if (now < start || now > land + tuning.stickSeconds) continue;
     const k = Math.min(1, (now - start) / tuning.fallSeconds);
     const h = now >= land ? tuning.stuckHeight : tuning.stuckHeight + (1 - k * k) * tuning.fallHeight;
-    out.push({ x: z.x + Math.cos(ang) * rad, y: z.y + Math.sin(ang) * rad, h, r: tuning.arrowRadius });
+    out.push({
+      x: z.x + Math.cos(ang) * rad,
+      y: z.y + Math.sin(ang) * rad,
+      h,
+      r: tuning.arrowRadius,
+      colour: i,
+    });
   }
   return out;
 }

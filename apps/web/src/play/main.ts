@@ -419,7 +419,7 @@ function frame(): void {
     }
     for (const a of rainArrows(z, wt)) {
       if (arrows.length >= LIMITS.arrows) break; // the shader draws at most LIMITS.arrows
-      arrows.push({ x: a.x, y: a.y, h: groundH(a.x, a.y) + a.h, r: a.r });
+      arrows.push({ x: a.x, y: a.y, h: groundH(a.x, a.y) + a.h, r: a.r, colour: a.colour });
       rainDrawn.arrows += 1;
     }
   }
