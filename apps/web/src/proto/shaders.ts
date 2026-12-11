@@ -44,6 +44,9 @@ uniform int uShotCount;
 uniform vec4 uArrow[16];     // x, tip height, y, scale (arrow rain)
 uniform float uArrowMat[16]; // material id per arrow (its colour)
 uniform int uArrowCount;
+uniform vec4 uFly[4];        // tip x, tip height, tip y, scale (piercing shot in flight)
+uniform vec2 uFlyDir[4];     // unit heading on the ground (x, y)
+uniform int uFlyCount;
 uniform vec4 uMark[8];       // x, y, radius, kind (0 telegraph, 1 hit flash)
 uniform int uMarkCount;
 uniform float uHeroFlash;
@@ -245,6 +248,27 @@ float arrowDist(vec3 p, vec4 a) {
   return (length(vec2(lat, q.y - ty)) - rad) * 0.8;
 }
 
+// A piercing shot in flight: the same arrow lying along its heading, tip first, with a thin speed streak
+// trailing behind the fletching. a = (tip x, tip height, tip y, scale). Returns (distance, material).
+vec2 flyArrowDist(vec3 p, vec4 a, vec2 dir) {
+  vec3 q = p - a.xyz;
+  float s = a.w;
+  float len = s * 14.0;
+  float streak = s * 12.0;
+  float along = -dot(q.xz, dir);
+  float lat = length(vec2(q.x * dir.y - q.z * dir.x, q.y));
+  float bound = max(lat - s * 2.5, max(-along, along - len - streak));
+  if (bound > 0.4) return vec2(bound, 33.0);
+  float ty = clamp(along, 0.0, len);
+  float rad = s * 0.45;
+  if (ty < s * 4.0) rad = s * 0.1 + (ty / (s * 4.0)) * s * 1.9;
+  if (ty > len - s * 3.0) rad = s * 1.5;
+  float body = (length(vec2(lat, along - ty)) - rad) * 0.8;
+  float ts = clamp(along - len, 0.0, streak);
+  float trail = length(vec2(lat, along - len - ts)) - s * 0.3 * (1.0 - ts / streak);
+  return body < trail ? vec2(body, 33.0) : vec2(trail, 29.0);
+}
+
 // Whole scene. Returns (distance, material). The heightfield part is not a true distance, so it is
 // scaled down to keep the march from stepping through hills.
 vec2 scene(vec3 p, out float obj) {
@@ -273,6 +297,11 @@ vec2 scene(vec3 p, out float obj) {
     if (i >= uArrowCount) break;
     float d = arrowDist(p, uArrow[i]);
     if (d < r.x) { r = vec2(d, uArrowMat[i]); obj = 1.0; }
+  }
+  for (int i = 0; i < 4; i++) {
+    if (i >= uFlyCount) break;
+    vec2 f = flyArrowDist(p, uFly[i], uFlyDir[i]);
+    if (f.x < r.x) { r = f; obj = 1.0; }
   }
   return r;
 }

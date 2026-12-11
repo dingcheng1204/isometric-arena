@@ -12,6 +12,7 @@ interface PlayState {
   totals: { hits: number; attacks: number; slashes: number; dashes: number; blinks: number; zones: number };
   trailRingsDrawn: number;
   rainArrowsDrawn: number;
+  flyingArrowFrames: number;
   dummyScreen: { x: number; y: number } | null;
   dummies: Array<{ hp: number; maxHp: number }>;
 }
@@ -118,6 +119,15 @@ test.describe('P1 training ground', () => {
     await expect.poll(async () => (await state(page)).totals.zones, SLOW).toBeGreaterThan(0);
     await page.keyboard.up('KeyE');
     await expect.poll(async () => (await state(page)).rainArrowsDrawn, SLOW).toBeGreaterThan(0);
+  });
+
+  test('the ranger piercing shot is drawn as a flying arrow', async ({ page }) => {
+    await page.keyboard.press('Digit2');
+    const s = (await state(page)).dummyScreen!;
+    await page.mouse.move(s.x, s.y);
+    await page.keyboard.down('KeyQ');
+    await expect.poll(async () => (await state(page)).flyingArrowFrames, SLOW).toBeGreaterThan(0);
+    await page.keyboard.up('KeyQ');
   });
 });
 

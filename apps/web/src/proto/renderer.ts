@@ -125,13 +125,15 @@ export interface FrameInput {
   shots?: Array<{ x: number; y: number; h: number; r: number }>;
   /** Arrow-rain arrows, point down: `h` is the tip height, `r` the scale (length is 14 r). */
   arrows?: Array<{ x: number; y: number; h: number; r: number; colour: number }>;
+  /** Piercing shots in flight: arrow tip, unit heading on the ground, scale (length is 14 r). */
+  flying?: Array<{ x: number; y: number; h: number; dx: number; dy: number; r: number }>;
   marks?: Array<{ x: number; y: number; r: number; kind: 'telegraph' | 'flash' }>;
   heroFlash?: boolean;
   /** Per-frame material colour overrides (the hero's class colours). */
   mats?: Palette['mats'];
 }
 
-export const LIMITS = { actors: 8, shots: 16, arrows: 16, marks: 8 } as const;
+export const LIMITS = { actors: 8, shots: 16, arrows: 16, flying: 4, marks: 8 } as const;
 
 export interface Quality {
   name: string;
@@ -315,6 +317,14 @@ export class PencilRenderer {
     arrows.forEach((p, i) => (arm[i] = ARROW_MAT_BASE + (p.colour % ARROW_COLOURS)));
     gl.uniform1fv(this.u(wp, 'uArrowMat'), arm);
     gl.uniform1i(this.u(wp, 'uArrowCount'), arrows.length);
+    const fly = (f.flying ?? []).slice(0, LIMITS.flying);
+    const flv = new Float32Array(LIMITS.flying * 4);
+    fly.forEach((p, i) => flv.set([p.x, p.h, p.y, p.r], i * 4));
+    gl.uniform4fv(this.u(wp, 'uFly'), flv);
+    const fld = new Float32Array(LIMITS.flying * 2);
+    fly.forEach((p, i) => fld.set([p.dx, p.dy], i * 2));
+    gl.uniform2fv(this.u(wp, 'uFlyDir'), fld);
+    gl.uniform1i(this.u(wp, 'uFlyCount'), fly.length);
     const marks = (f.marks ?? []).slice(0, LIMITS.marks);
     const mv = new Float32Array(LIMITS.marks * 4);
     marks.forEach((m, i) => mv.set([m.x, m.y, m.r, m.kind === 'flash' ? 1 : 0], i * 4));
