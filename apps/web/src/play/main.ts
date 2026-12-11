@@ -28,6 +28,7 @@ import { LIMITS, PALETTES, PencilRenderer, QUALITIES, type FrameInput } from '..
 import { generateWorld, heightAt } from '../proto/world';
 import { mountReport } from '../report/dialog';
 import { groundHit, pickBody, screenRay } from './aim';
+import { boltLook } from './flyingArrow';
 import { RAIN, rainArrows, type RainZone } from './arrowRain';
 import { parseTimescale } from './timescale';
 import { createWildTraining, mapFromTerrain } from './training';
@@ -224,6 +225,8 @@ const blinkTrails: BlinkTrail[] = [];
 /** Arrow rains still falling or with arrows stuck in the ground (the sim drops a zone once it fires). */
 const rainZones: RainZone[] = [];
 const rainDrawn = { arrows: 0 };
+/** Frames-worth of piercing-shot arrows sent to the renderer (for the e2e test). */
+const boltDrawn = { count: 0 };
 let trailRingsDrawn = 0;
 const totals = { attacks: 0, slashes: 0, dashes: 0, hits: 0, zones: 0, blinks: 0 };
 /** Where the still dummy is on screen, CSS px (tests aim at it). */
@@ -405,11 +408,18 @@ function frame(): void {
       flash: (flashUntil.get(f.id) ?? -1) > t,
     });
   }
-  const shots = world.projectiles.map((p) => {
+  const shots: NonNullable<FrameInput['shots']> = [];
+  const bolts: NonNullable<FrameInput['bolts']> = [];
+  for (const p of world.projectiles) {
     const x = lerp(p.prevX, p.x, alpha);
     const y = lerp(p.prevY, p.y, alpha);
-    return { x, y, h: groundH(x, y) + TUNING.shotHeight, r: Math.max(0.08, p.radius) };
-  });
+    const h = groundH(x, y) + TUNING.shotHeight;
+    const look = boltLook(p);
+    if (look && bolts.length < LIMITS.bolts) {
+      bolts.push({ x, y, h, ...look });
+      boltDrawn.count += 1;
+    } else shots.push({ x, y, h, r: Math.max(0.08, p.radius) });
+  }
   const arrows: NonNullable<FrameInput['arrows']> = [];
   for (let i = rainZones.length - 1; i >= 0; i--) {
     const z = rainZones[i]!;
@@ -465,6 +475,7 @@ function frame(): void {
     actors,
     shots,
     arrows,
+    bolts,
     marks,
     heroFlash: (flashUntil.get(PLAYER) ?? -1) > t,
     mats: { 24: hex(info.color), 28: hex(info.accent) },
@@ -557,6 +568,7 @@ mountReport({
       totals: { ...totals },
       trailRingsDrawn,
       rainArrowsDrawn: rainDrawn.arrows,
+      boltsDrawn: boltDrawn.count,
       dummyScreen,
       dummies: world.fighters
         .filter((f) => f.kind === 'dummy')

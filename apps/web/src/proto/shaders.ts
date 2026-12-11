@@ -43,6 +43,9 @@ uniform vec4 uShot[16];      // x, height, y, radius
 uniform int uShotCount;
 uniform vec4 uArrow[16];     // x, tip height, y, scale (arrow rain)
 uniform int uArrowCount;
+uniform vec4 uBolt[4];       // x, height, y, scale (arrow in flight)
+uniform vec4 uBoltDir[4];    // direction x, direction y, streak length, -
+uniform int uBoltCount;
 uniform vec4 uMark[8];       // x, y, radius, kind (0 telegraph, 1 hit flash)
 uniform int uMarkCount;
 uniform float uHeroFlash;
@@ -244,6 +247,28 @@ float arrowDist(vec3 p, vec4 a) {
   return (length(vec2(lat, q.y - ty)) - rad) * 0.8;
 }
 
+// An arrow in flight, lying along a horizontal direction: barbed head in front, thin shaft, fletching
+// at the back, and a thin speed streak trailing behind. b = (x, height, y, scale); length is 14 scale units.
+vec2 boltDist(vec3 p, vec4 b, vec4 dir) {
+  vec3 q = p - b.xyz;
+  float s = b.w;
+  float len = s * 14.0;
+  vec2 d = dir.xy;
+  float a = dot(q.xz, d) + len * 0.5;          // 0 at the tail, len at the tip
+  float perp = dot(q.xz, vec2(-d.y, d.x));
+  float lat = length(vec2(perp, q.y));
+  float bound = max(lat - s * 2.5, max(-a - dir.z, a - len));
+  if (bound > 0.4) return vec2(bound, 31.0);
+  float ta = clamp(a, 0.0, len);
+  float rad = s * 0.45;
+  if (ta > len - s * 4.0) rad = s * 0.1 + ((len - ta) / (s * 4.0)) * s * 1.9;   // head narrows to a point
+  if (ta < s * 3.0) rad = s * 1.5;                                               // fletching
+  float body = (length(vec2(lat, a - ta)) - rad) * 0.8;
+  float sa = clamp(a, -dir.z, 0.0);
+  float streak = (length(vec2(lat, a - sa)) - s * 0.2) * 0.8;
+  return vec2(min(body, streak), 31.0);
+}
+
 // Whole scene. Returns (distance, material). The heightfield part is not a true distance, so it is
 // scaled down to keep the march from stepping through hills.
 vec2 scene(vec3 p, out float obj) {
@@ -272,6 +297,11 @@ vec2 scene(vec3 p, out float obj) {
     if (i >= uArrowCount) break;
     float d = arrowDist(p, uArrow[i]);
     if (d < r.x) { r = vec2(d, 31.0); obj = 1.0; }
+  }
+  for (int i = 0; i < 4; i++) {
+    if (i >= uBoltCount) break;
+    vec2 d = boltDist(p, uBolt[i], uBoltDir[i]);
+    if (d.x < r.x) { r = d; obj = 1.0; }
   }
   return r;
 }

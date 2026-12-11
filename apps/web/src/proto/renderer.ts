@@ -114,13 +114,15 @@ export interface FrameInput {
   shots?: Array<{ x: number; y: number; h: number; r: number }>;
   /** Arrow-rain arrows, point down: `h` is the tip height, `r` the scale (length is 14 r). */
   arrows?: Array<{ x: number; y: number; h: number; r: number }>;
+  /** Arrows in flight (piercing shot): `h` is the centre height, `r` the scale (length is 14 r), `dx,dy` the unit heading, `streak` the trail length. */
+  bolts?: Array<{ x: number; y: number; h: number; r: number; dx: number; dy: number; streak: number }>;
   marks?: Array<{ x: number; y: number; r: number; kind: 'telegraph' | 'flash' }>;
   heroFlash?: boolean;
   /** Per-frame material colour overrides (the hero's class colours). */
   mats?: Palette['mats'];
 }
 
-export const LIMITS = { actors: 8, shots: 16, arrows: 16, marks: 8 } as const;
+export const LIMITS = { actors: 8, shots: 16, arrows: 16, bolts: 4, marks: 8 } as const;
 
 export interface Quality {
   name: string;
@@ -301,6 +303,16 @@ export class PencilRenderer {
     arrows.forEach((p, i) => arv.set([p.x, p.h, p.y, p.r], i * 4));
     gl.uniform4fv(this.u(wp, 'uArrow'), arv);
     gl.uniform1i(this.u(wp, 'uArrowCount'), arrows.length);
+    const bolts = (f.bolts ?? []).slice(0, LIMITS.bolts);
+    const bv = new Float32Array(LIMITS.bolts * 4);
+    const bd = new Float32Array(LIMITS.bolts * 4);
+    bolts.forEach((b, i) => {
+      bv.set([b.x, b.h, b.y, b.r], i * 4);
+      bd.set([b.dx, b.dy, b.streak, 0], i * 4);
+    });
+    gl.uniform4fv(this.u(wp, 'uBolt'), bv);
+    gl.uniform4fv(this.u(wp, 'uBoltDir'), bd);
+    gl.uniform1i(this.u(wp, 'uBoltCount'), bolts.length);
     const marks = (f.marks ?? []).slice(0, LIMITS.marks);
     const mv = new Float32Array(LIMITS.marks * 4);
     marks.forEach((m, i) => mv.set([m.x, m.y, m.r, m.kind === 'flash' ? 1 : 0], i * 4));
