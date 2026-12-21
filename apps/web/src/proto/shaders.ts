@@ -257,15 +257,15 @@ vec2 flyArrowDist(vec3 p, vec4 a, vec2 dir) {
   float streak = s * 12.0;
   float along = -dot(q.xz, dir);
   float lat = length(vec2(q.x * dir.y - q.z * dir.x, q.y));
-  float bound = max(lat - s * 2.5, max(-along, along - len - streak));
+  float bound = max(lat - s * 3.0, max(-along, along - len - streak));
   if (bound > 0.4) return vec2(bound, 33.0);
   float ty = clamp(along, 0.0, len);
-  float rad = s * 0.45;
-  if (ty < s * 4.0) rad = s * 0.1 + (ty / (s * 4.0)) * s * 1.9;
-  if (ty > len - s * 3.0) rad = s * 1.5;
+  float rad = s * 0.6;
+  if (ty < s * 4.0) rad = s * 0.1 + (ty / (s * 4.0)) * s * 2.3;
+  if (ty > len - s * 3.0) rad = s * 2.1;
   float body = (length(vec2(lat, along - ty)) - rad) * 0.8;
   float ts = clamp(along - len, 0.0, streak);
-  float trail = length(vec2(lat, along - len - ts)) - s * 0.3 * (1.0 - ts / streak);
+  float trail = length(vec2(lat, along - len - ts)) - s * 0.5 * (1.0 - ts / streak);
   return body < trail ? vec2(body, 33.0) : vec2(trail, 29.0);
 }
 

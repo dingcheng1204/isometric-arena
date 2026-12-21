@@ -4,7 +4,7 @@
 
 export const FLYING_ARROW = {
   /** Drawn scale (the shader makes the arrow 14 times this long, plus a streak behind it). */
-  scale: 0.1,
+  scale: 0.17,
   /** Arrow length in scale units (must match `arrowDist` in the shader). */
   lengthUnits: 14,
 } as const;
